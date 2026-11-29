@@ -1,12 +1,12 @@
 # MoonBPS 十一月赛本地验收复核
 
-核对日期为北京时间 2026-11-29。现有代码、测试与可复现示例为初审提供了技术证据。报名材料仍缺可公开访问的 GitHub 仓库链接和参赛者本人撰写的申报书。项目达到正式验收可核验状态，还需要公开仓库上的 CI 结果和 Mooncakes 发布记录。评审结论由组委会作出。
+现有代码、测试与可复现示例为初审提供技术证据。GitHub 仓库与 Mooncakes 模块统一使用 `CJR-zhang`。报名申报书由参赛者本人撰写。完工验收时请核对公开仓库、对应提交的工作流和注册表中的可安装版本。评审结论由组委会作出。
 
 ## 资格初审
 
 | 官方要求 | 本地核对 |
 | --- | --- |
-| GitHub 公开仓库，至少 10 个有效提交 | 本地 Git 已达到数量，仓库当前尚未公开。拟发布的仓库与模块命名空间为 `CJR-zhang`，公开默认分支提交历史待核 |
+| GitHub 公开仓库，至少 10 个有效提交 | 公开仓库为 [CJR-zhang/MoonBPS](https://github.com/CJR-zhang/MoonBPS)，[默认分支的 Git 开发历史](https://github.com/CJR-zhang/MoonBPS/commits/main/) 保留可复核的实质变更 |
 | 参赛者本人撰写一页以内的 Markdown 申报书 | 表单明确要求本人撰写，申报书禁止用 AI 编写。现有 [技术事实资料](../PROPOSAL.md) 供核对，正式文案待本人完成 |
 | 八项内容，至少三个完整使用场景 | 技术资料已备题目、用途、场景、功能、来源等事实。正式文件需由本人组织叙述并填写自己的仓库 URL |
 | 清楚说明真实需求、生态差异、路线和最终范围 | 原生 BPS1 输入输出、Flips 双向互操作、依赖目标历史语义的合成与区间读取，均有可复现证据 |
@@ -20,10 +20,10 @@
 | MoonBit 主实现、项目结构清晰、关键功能可运行 | 协议解析、编码、生成、流式回放、合成、预览和选路均在 MoonBit。JavaScript 负责宿主 I/O |
 | README 有使用说明并可复现，至少一个可运行示例 | README、Wasm 示例和独立消费包测试均可运行 |
 | 关键路径有测试 | Wasm、Wasm GC、JS 各 60 项通过。真实参考实现互操作覆盖生成、应用、合成，另覆盖 CRC、截断、并发、清理失败、批量清单和存储块边界 |
-| CI 覆盖检查、构建、测试 | 本地执行覆盖，工作流已配置。公开仓库的实际运行记录待验。Native 已静态检查，本机运行需 MSVC 和 Windows SDK |
-| GitHub 公开且保留可追踪的有效开发记录 | 当前只有本地历史。公开后默认分支与开发记录仍要由主办方按规则核对 |
+| CI 覆盖检查、构建、测试 | 本地已执行检查、构建和测试。远端记录以 [GitHub Actions](https://github.com/CJR-zhang/MoonBPS/actions) 上对应提交为准，Ubuntu 工作流包含 Native 测试 |
+| GitHub 公开且保留可追踪的有效开发记录 | 公开仓库保留完整开发提交，可按组委会规则检查默认分支和历史 |
 | OSI 许可证及上游来源说明 | Apache-2.0，规范与 Flips 参考来源记录在 [THIRD_PARTY.md](../THIRD_PARTY.md)。Flips 作为独立测试程序运行 |
-| Mooncakes 发布 | 本地打包和独立 Wasm 消费测试通过。注册表未查到本模块，公开发布待完成 |
+| Mooncakes 发布 | 本地打包和独立 Wasm 消费测试通过。验收时在 [Mooncakes 模块页](https://mooncakes.io/docs/CJR-zhang/moonbps) 核对可安装版本 |
 
 [正式赛事章程，参见第 5.1 节的申报与验收阶段](https://bxup9uklfcb.feishu.cn/wiki/Dx4Bwd6D1i3GfHkajQCcF7SznEd) · [逐项复验命令](VALIDATION.md)
 

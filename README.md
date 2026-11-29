@@ -38,7 +38,17 @@ node bin/moonbps.mjs apply update.bps old.bin restored.bin --block-size 65536
 
 ## MoonBit 接入
 
-在调用方的包配置中将本模块以 `@moonbps` 别名导入。
+在调用方项目中添加 `CJR-zhang/moonbps`，再在包配置中以 `@moonbps` 别名导入。版本列表见 [Mooncakes 模块页](https://mooncakes.io/docs/CJR-zhang/moonbps)。
+
+```sh
+moon add CJR-zhang/moonbps@0.1.0
+```
+
+```text
+import {
+  "CJR-zhang/moonbps" @moonbps,
+}
+```
 
 ```mbt
 let old = b"static-map-v1"

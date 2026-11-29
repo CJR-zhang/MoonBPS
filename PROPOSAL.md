@@ -56,4 +56,4 @@ MoonBit 生态已有 VCDIFF、bsdiff 和 rdiff 等二进制差分项目。以 20
 
 ## 8. GitHub 仓库与有效提交
 
-项目当前交付为本地仓库，GitHub 公开链接待发布后填写。主分支的提交已经覆盖规范解析、执行、两类生成、文件适配、独立互操作、合成、选路、预览和验收材料等实际变更，超过 10 次。可在本地用 `git log --oneline --stat` 核对提交内容，公开后可用 GitHub 的提交页复核。
+仓库地址为 [CJR-zhang/MoonBPS](https://github.com/CJR-zhang/MoonBPS)。主分支保留规范解析、执行、两类生成、文件适配、独立互操作、合成、选路、预览和验收材料等实际变更。可查看 [提交历史](https://github.com/CJR-zhang/MoonBPS/commits/main/) 和 [工作流结果](https://github.com/CJR-zhang/MoonBPS/actions)。

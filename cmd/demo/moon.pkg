@@ -1,0 +1,5 @@
+import {
+  "HYF-ai2006/moonbps" @bps,
+}
+
+pkgtype(kind: "executable")

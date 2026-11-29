@@ -13,7 +13,7 @@ pub fn Source::from_bytes(bytes : Bytes) -> Source {
       if at <= bytes.length().to_uint64() &&
         length >= 0 &&
         length.to_uint64() <= bytes.length().to_uint64() - at {
-        Ok(bytes[at.to_int():at.to_int() + length].to_bytes())
+        Ok(bytes[at.to_int():at.to_int() + length].to_owned())
       } else {
         Err("memory source read exceeds input")
       }

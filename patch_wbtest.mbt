@@ -15,7 +15,7 @@ test "all four actions and independent relative cursors" {
   let patch = parse(fixture)
   assert_eq(patch.info().source_size, 8UL)
   assert_eq(patch.info().target_size, 11UL)
-  assert_eq(patch.info().metadata.to_bytes(), b"\x00\xff")
+  assert_eq(patch.info().metadata.to_owned(), b"\x00\xff")
   assert_eq(patch.action_count(), 5)
   assert_eq(patch.counts().source_copy, 2)
   assert_true(patch.action(0) is Some(SourceRead(2UL)))
@@ -56,7 +56,7 @@ test "patch checksum and limits are evaluated before execution" {
     b"BPS1\x81\x81\x81z\x80\x00\x00\x00\x00\x00\x00\x00\x00"[:],
   )
   let invalid : Result[Patch, BpsError] = Ok(
-    parse(fixture[:fixture.length() - 1].to_bytes()),
+    parse(fixture[:fixture.length() - 1].to_owned()),
   ) catch {
     e => Err(e)
   }

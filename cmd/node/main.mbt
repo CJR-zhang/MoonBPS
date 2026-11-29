@@ -3,6 +3,14 @@
 type Host
 
 ///|
+extern "js" fn host_read_patch(
+  host : Host,
+  at : String,
+  count : Int32,
+) -> Bytes =
+  #| (host, at, count) => host.readPatch(at, count)
+
+///|
 extern "js" fn host_read_source(
   host : Host,
   at : String,
@@ -33,9 +41,7 @@ fn crc_text(value : UInt32) -> String {
 }
 
 ///|
-fn patch_summary(patch : @bps.Patch) -> String {
-  let info = patch.info()
-  let counts = patch.counts()
+fn patch_summary(info : @bps.PatchInfo, counts : @bps.ActionCounts) -> String {
   let report : Json = {
     "sourceBytes": info.source_size.to_string(),
     "targetBytes": info.target_size.to_string(),
@@ -54,8 +60,27 @@ fn patch_summary(patch : @bps.Patch) -> String {
 }
 
 ///|
-pub fn inspect_patch(data : Bytes) -> String {
-  patch_summary(@bps.parse(data)) catch {
+fn range_source(
+  host : Host,
+  size : String,
+  read : (Host, String, Int32) -> Bytes,
+) -> @bps.Source {
+  let size = @string.parse_uint64(size[:]) catch {
+    _ => {
+      fail_host("host input size is outside the UInt64 range")
+      0UL
+    }
+  }
+  { size, read: (at, count) => Ok(read(host, at.to_string(), count)), }
+}
+
+///|
+pub fn inspect_patch(host : Host, patch_size : String) -> String {
+  let source = range_source(host, patch_size, host_read_patch)
+  try {
+    let patch = @bps.open_patch(source)
+    patch_summary(patch.info(), patch.counts())
+  } catch {
     error => {
       fail_host(error.message())
       ""
@@ -64,16 +89,14 @@ pub fn inspect_patch(data : Bytes) -> String {
 }
 
 ///|
-fn apply_to_host(
-  data : Bytes,
+pub fn apply_patch(
   host : Host,
-  size : UInt64,
+  patch_size : String,
+  source_size : String,
   block_bytes : Int32,
-) -> Unit raise @bps.BpsError {
-  let source : @bps.Source = {
-    size,
-    read: (at, count) => Ok(host_read_source(host, at.to_string(), count)),
-  }
+) -> Unit {
+  let patch_input = range_source(host, patch_size, host_read_patch)
+  let source = range_source(host, source_size, host_read_source)
   let target : @bps.TargetStore = {
     read: (at, count) => Ok(host_read_target(host, at.to_string(), count)),
     append: bytes => {
@@ -81,23 +104,11 @@ fn apply_to_host(
       Ok(())
     },
   }
-  @bps.apply_to(@bps.parse(data), source, target, block_bytes~)
-}
-
-///|
-pub fn apply_patch(
-  data : Bytes,
-  host : Host,
-  source_size : String,
-  block_bytes : Int32,
-) -> Unit {
-  let size = @string.parse_uint64(source_size[:]) catch {
-    _ => {
-      fail_host("host source size is outside the UInt64 range")
-      return
-    }
-  }
-  apply_to_host(data, host, size, block_bytes) catch {
+  @bps.open_patch(patch_input, block_bytes~).apply_to(
+    source,
+    target,
+    block_bytes~,
+  ) catch {
     error => fail_host(error.message())
   }
 }

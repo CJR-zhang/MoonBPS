@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 
 const defaultBlockBytes = 64 * 1024;
 const maxBlockBytes = 16 * 1024 * 1024;
-const patchLimit = 64 * 1024 * 1024;
 const plannerInputLimit = 64 * 1024 * 1024;
 const metadataLimit = 1024 * 1024;
 const bindingUrl = new URL("../_build/js/release/build/cmd/node/node.js", import.meta.url);
@@ -72,7 +71,8 @@ function writeExact(fd, offset, bytes) {
 }
 
 function withInput(filename, consume) {
-  const fd = fs.openSync(filename, "r");
+  const flags = fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0);
+  const fd = fs.openSync(filename, flags);
   try {
     const initial = fs.fstatSync(fd, { bigint: true });
     if (!initial.isFile()) {
@@ -133,28 +133,33 @@ function withStagedOutput(filename, build) {
 }
 
 function applyFile(binding, { patch: patchPath, source, destination, blockBytes }) {
-  const patch = readBounded(patchPath, patchLimit);
-  withInput(source, ({ fd: sourceFd, size, unchanged }) => {
-    withStagedOutput(destination, (targetFd) => {
-      let written = 0;
-      const callbacks = {
-        readSource(at, length) {
-          return readExact(sourceFd, BigInt(at), length);
-        },
-        readTarget(at, length) {
-          const offset = BigInt(at);
-          if (offset + BigInt(length) > BigInt(written)) {
-            throw new Error("target history read exceeds staged output");
-          }
-          return readExact(targetFd, offset, length);
-        },
-        append(bytes) {
-          writeExact(targetFd, written, bytes);
-          written += bytes.length;
-        },
-      };
-      binding.apply_patch(patch, callbacks, size.toString(), blockBytes);
-      unchanged();
+  withInput(patchPath, (patch) => {
+    withInput(source, (base) => {
+      withStagedOutput(destination, (targetFd) => {
+        let written = 0;
+        const callbacks = {
+          readPatch(at, length) {
+            return readExact(patch.fd, BigInt(at), length);
+          },
+          readSource(at, length) {
+            return readExact(base.fd, BigInt(at), length);
+          },
+          readTarget(at, length) {
+            const offset = BigInt(at);
+            if (offset + BigInt(length) > BigInt(written)) {
+              throw new Error("target history read exceeds staged output");
+            }
+            return readExact(targetFd, offset, length);
+          },
+          append(bytes) {
+            writeExact(targetFd, written, bytes);
+            written += bytes.length;
+          },
+        };
+        binding.apply_patch(callbacks, patch.size.toString(), base.size.toString(), blockBytes);
+        patch.unchanged();
+        base.unchanged();
+      });
     });
   });
 }
@@ -171,8 +176,13 @@ async function main(argv) {
   const binding = await import(bindingUrl);
   switch (options.operation) {
     case "inspect": {
-      const data = readBounded(options.patch, patchLimit);
-      console.log(JSON.stringify(JSON.parse(binding.inspect_patch(data)), null, 2));
+      const report = withInput(options.patch, (patch) => {
+        const callbacks = { readPatch: (at, length) => readExact(patch.fd, BigInt(at), length) };
+        const json = binding.inspect_patch(callbacks, patch.size.toString());
+        patch.unchanged();
+        return JSON.parse(json);
+      });
+      console.log(JSON.stringify(report, null, 2));
       break;
     }
     case "apply":

@@ -1,0 +1,118 @@
+{
+  "flipsExecutableSHA256": "ca6b364ccb23ab83ff0f4458f589eac001e7baf74315decde73c878a8eb519fd",
+  "bidirectional": {
+    "map-tiles": {
+      "sourceBytes": 131072,
+      "targetBytes": 112640,
+      "targetSHA256": "0d59432339fcbc75b0de3093a56574aad6cfe838ae5ba406947b1a1f77099c97",
+      "flipsPatchBytes": 52,
+      "moonPatchBytes": 63,
+      "linearPatchBytes": 79901,
+      "flipsActions": {
+        "sourceRead": 1,
+        "targetRead": 1,
+        "sourceCopy": 2,
+        "targetCopy": 1
+      },
+      "moonActions": {
+        "sourceRead": 1,
+        "targetRead": 1,
+        "sourceCopy": 2,
+        "targetCopy": 1
+      }
+    },
+    "model-pack": {
+      "sourceBytes": 98304,
+      "targetBytes": 86392,
+      "targetSHA256": "ef1ed3ca460eb45d76c2d583024e110d89d8ee6c40f35c27088dff1d51a4bc66",
+      "flipsPatchBytes": 51,
+      "moonPatchBytes": 62,
+      "linearPatchBytes": 86418,
+      "flipsActions": {
+        "sourceRead": 0,
+        "targetRead": 2,
+        "sourceCopy": 2,
+        "targetCopy": 1
+      },
+      "moonActions": {
+        "sourceRead": 0,
+        "targetRead": 2,
+        "sourceCopy": 2,
+        "targetCopy": 1
+      }
+    },
+    "ui-archive": {
+      "sourceBytes": 32768,
+      "targetBytes": 49152,
+      "targetSHA256": "e1b2976bb192df9a78596d3291b6b03b296ae97b769a4ce5650b44ebf5bb6d71",
+      "flipsPatchBytes": 32797,
+      "moonPatchBytes": 32810,
+      "linearPatchBytes": 32797,
+      "flipsActions": {
+        "sourceRead": 1,
+        "targetRead": 1,
+        "sourceCopy": 0,
+        "targetCopy": 0
+      },
+      "moonActions": {
+        "sourceRead": 2,
+        "targetRead": 2,
+        "sourceCopy": 0,
+        "targetCopy": 0
+      }
+    },
+    "full-replacement": {
+      "sourceBytes": 16384,
+      "targetBytes": 100013,
+      "targetSHA256": "d0aebdbfa112d4777ad4531451b116bfc2bb79cea0acc02ef62a3ee92797f9cd",
+      "flipsPatchBytes": 100038,
+      "moonPatchBytes": 100049,
+      "linearPatchBytes": 100038,
+      "flipsActions": {
+        "sourceRead": 0,
+        "targetRead": 1,
+        "sourceCopy": 0,
+        "targetCopy": 0
+      },
+      "moonActions": {
+        "sourceRead": 0,
+        "targetRead": 1,
+        "sourceCopy": 0,
+        "targetCopy": 0
+      }
+    }
+  },
+  "explicitOverlap": {
+    "targetBytes": 1048588,
+    "patchBytes": 43,
+    "targetSHA256": "8ade93943d67caed2d6e4d137129d7d801bf5d2220958954d5434bbeb1a9fa9b"
+  },
+  "multiVersion": {
+    "routeBytes": 89,
+    "directLiteralBytes": 120566,
+    "combinedBytes": 65,
+    "targetSHA256": "d9ff568e032f64f9661d610425883b27009671cc4d376631ba90a7df98f0650a",
+    "previewWindows": 4
+  },
+  "literalFile": {
+    "patchBytes": 8388657,
+    "targetBytes": 8388615,
+    "targetSHA256": "3315d16fd0f4673a22b91e9f0149c497e635fbb4b6d1c5e9ed58c80f623833f3",
+    "blockBytes": 4093
+  },
+  "rejected": [
+    "patch-crc",
+    "target-crc",
+    "target-history",
+    "truncated-literal",
+    "truncated-file",
+    "wrong-source",
+    "preexisting-destination",
+    "in-place-destination"
+  ],
+  "emptyImages": 3,
+  "simultaneousPublication": {
+    "successes": 1,
+    "refusedDuplicates": 1
+  }
+}

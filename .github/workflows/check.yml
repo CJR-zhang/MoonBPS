@@ -1,0 +1,66 @@
+name: Verify MoonBPS
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: hustcer/setup-moonbit@618b32d610fecdbe9069cefcc01b7bcdb03ede29
+        with:
+          version: '0.10.17+093cb8f9c'
+          core-version: '0.10.17+093cb8f9c'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+      - name: Check format and API
+        run: |
+          moon fmt --check
+          moon check --target all --deny-warn
+      - name: Run test suites
+        run: |
+          moon test --target wasm --deny-warn
+          moon test --target wasm-gc --deny-warn
+          moon test --target js --deny-warn
+          moon test --target native --deny-warn
+          moon run cmd/demo --target wasm --deny-warn
+
+  interop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: hustcer/setup-moonbit@618b32d610fecdbe9069cefcc01b7bcdb03ede29
+        with:
+          version: '0.10.17+093cb8f9c'
+          core-version: '0.10.17+093cb8f9c'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Prepare the independent Flips implementation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path work/flips | Out-Null
+          gh release download v198 --repo Sir-Walrus/Flips --pattern flips-windows.zip --dir work/flips
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $expected = "802BFB315DCA08A2F765DD6864472ECBB2B482681045C573D5E4B657B8E5295D"
+          $actual = (Get-FileHash -LiteralPath work/flips/flips-windows.zip).Hash
+          if ($actual -ne $expected) { throw "Unexpected Flips release archive digest" }
+          Expand-Archive -LiteralPath work/flips/flips-windows.zip -DestinationPath work/flips
+      - name: Build and compare real file operations
+        shell: pwsh
+        run: |
+          moon build --target js --release --deny-warn
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/interop.py --flips work/flips/flips.exe

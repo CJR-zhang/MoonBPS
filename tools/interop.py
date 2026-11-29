@@ -228,6 +228,32 @@ def reject_and_preserve(directory):
     return [*invalid, "wrong-source", "preexisting-destination", "in-place-destination"]
 
 
+def simultaneous_publish(directory):
+    source = b"same installed version"
+    outputs = [b"variant A" * 10000, b"variant B" * 6000]
+    (directory / "source.bin").write_bytes(source)
+    children = []
+    flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    for n, target in enumerate(outputs):
+        filename = f"variant-{n}.bps"
+        (directory / filename).write_bytes(patch_bytes(source, target, b"", command(1, len(target)) + target))
+        children.append(subprocess.Popen(
+            CLI + ["apply", filename, "source.bin", "single.bin", "--block-size", "251"],
+            cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=flags,
+        ))
+    winners = []
+    for n, child in enumerate(children):
+        _, stderr = child.communicate(timeout=90)
+        if child.returncode == 0:
+            winners.append(n)
+        else:
+            assert b"EEXIST" in stderr, stderr
+    assert len(winners) == 1
+    verify_file(directory / "single.bin", outputs[winners[0]])
+    assert not list(directory.glob(".moonbps-*"))
+    return {"successes": 1, "refusedDuplicates": 1}
+
+
 def empty_images(directory):
     for index, (old, new) in enumerate([(b"", b""), (b"abc", b""), (b"", b"abc")]):
         case = directory / str(index)
@@ -259,12 +285,13 @@ def main():
         ("literalFile", literal_file),
         ("rejected", reject_and_preserve),
         ("emptyImages", empty_images),
+        ("simultaneousPublication", simultaneous_publish),
     ]:
         case = work / name
         case.mkdir()
         report[name] = test(case)
     proof = json.dumps(report, indent=2)
-    (work / "report.json").write_text(proof + "\n", encoding="utf-8")
+    (work / "report.json").write_text(proof + "\n", encoding="utf-8", newline="\n")
     print(proof)
     print("Saved evidence to", work)
 

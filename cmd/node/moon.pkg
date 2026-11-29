@@ -12,6 +12,7 @@ options(
         "inspect_patch",
         "apply_patch",
         "write_created_patch",
+        "write_linear_patch",
         "compose_patches",
         "preview_patch",
         "source_checksum",

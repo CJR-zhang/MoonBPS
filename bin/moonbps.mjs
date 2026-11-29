@@ -13,6 +13,7 @@ const usage = [
   "moonbps inspect PATCH",
   "moonbps apply PATCH SOURCE DEST [--block-size BYTES]",
   "moonbps create SOURCE TARGET PATCH [--metadata FILE]",
+  "moonbps create-linear SOURCE TARGET PATCH [--metadata FILE]",
   "moonbps compose FIRST SECOND PATCH",
   "moonbps preview PATCH SOURCE OFFSET LENGTH DEST",
   "moonbps route SOURCE TARGET-BYTES TARGET-CRC32 PATCH...",
@@ -40,7 +41,7 @@ function commandLine(argv) {
     }
     return { operation, patch, source, destination, blockBytes };
   }
-  if (operation === "create" && (args.length === 3 || args.length === 5)) {
+  if ((operation === "create" || operation === "create-linear") && (args.length === 3 || args.length === 5)) {
     const [source, target, destination, flag, metadata] = args;
     if (flag !== undefined && flag !== "--metadata") {
       throw new Error("expected --metadata followed by a file path");
@@ -214,6 +215,23 @@ function streamOutput(fd) {
   };
 }
 
+function createLinear(binding, options, metadata) {
+  withInput(options.source, (source) => {
+    withInput(options.target, (target) => {
+      withStagedOutput(options.destination, (fd) => {
+        const callbacks = {
+          ...baseReader(source),
+          ...streamOutput(fd),
+          readTarget: (at, count) => readExact(target.fd, BigInt(at), count),
+        };
+        binding.write_linear_patch(callbacks, source.size.toString(), target.size.toString(), metadata);
+        source.unchanged();
+        target.unchanged();
+      });
+    });
+  });
+}
+
 function routeFiles(binding, { source, targetBytes, targetHash, patches }) {
   const catalog = patches.map(file => {
     const id = path.resolve(file);
@@ -256,14 +274,19 @@ async function main(argv) {
     case "apply":
       applyFile(binding, options);
       break;
-    case "create": {
-      const source = readBounded(options.source, plannerInputLimit);
-      const target = readBounded(options.target, plannerInputLimit);
+    case "create":
+    case "create-linear": {
       const metadata = options.metadata === undefined
         ? Buffer.alloc(0) : readBounded(options.metadata, metadataLimit);
-      withStagedOutput(options.destination, fd => {
-        binding.write_created_patch(source, target, metadata, streamOutput(fd));
-      });
+      if (options.operation === "create-linear") {
+        createLinear(binding, options, metadata);
+      } else {
+        const source = readBounded(options.source, plannerInputLimit);
+        const target = readBounded(options.target, plannerInputLimit);
+        withStagedOutput(options.destination, fd => {
+          binding.write_created_patch(source, target, metadata, streamOutput(fd));
+        });
+      }
       break;
     }
     case "compose": {

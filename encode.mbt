@@ -113,6 +113,15 @@ fn size_add(
 }
 
 ///|
+fn patch_header_size(
+  source : UInt64,
+  target : UInt64,
+  metadata : UInt64,
+) -> Int32 {
+  4 + number_size(source) + number_size(target) + number_size(metadata)
+}
+
+///|
 /// Check the script and measure its final wire size without copying metadata
 /// or literals. The supplied CRCs describe the source and target images.
 pub fn encoded_size(
@@ -135,10 +144,11 @@ pub fn encoded_size(
   guard actions.length() <= limits.actions else {
     raise Limit("action budget exceeded")
   }
-  let header = 4 +
-    number_size(source.size) +
-    number_size(target.size) +
-    number_size(metadata.length().to_uint64())
+  let header = patch_header_size(
+    source.size,
+    target.size,
+    metadata.length().to_uint64(),
+  )
   let mut size = size_add(12, header, limits.patch_bytes)
   size = size_add(size, metadata.length(), limits.patch_bytes)
   let cursor = EncodeCursor::new(source.size, target.size)
@@ -185,6 +195,38 @@ fn PatchWriter::write(
 }
 
 ///|
+fn PatchWriter::header(
+  self : PatchWriter,
+  source : UInt64,
+  target : UInt64,
+  metadata : BytesView,
+) -> Int32 raise BpsError {
+  let header = @buffer.Buffer::Buffer(size_hint=34)
+  header.write_bytes(b"BPS1"[:])
+  write_number(header, source)
+  write_number(header, target)
+  write_number(header, metadata.length().to_uint64())
+  self.write(header.to_bytes()[:], true)
+  self.write(metadata, true)
+  header.length() + metadata.length()
+}
+
+///|
+fn PatchWriter::footer(
+  self : PatchWriter,
+  source_crc : UInt32,
+  target_crc : UInt32,
+) -> Unit raise BpsError {
+  let footer = @buffer.Buffer::Buffer(size_hint=8)
+  push_u32_le(footer, source_crc)
+  push_u32_le(footer, target_crc)
+  self.write(footer.to_bytes()[:], true)
+  footer.reset()
+  push_u32_le(footer, self.digest.value())
+  self.write(footer.to_bytes()[:], false)
+}
+
+///|
 /// Validate before the first write. Keep actions stable while writing into
 /// an unpublished sink, then publish the resulting bytes after success.
 pub fn encode_to(
@@ -199,16 +241,9 @@ pub fn encode_to(
   check_block_size(block_bytes)
   let size = encoded_size(source, target, actions, metadata~, limits~)
   let writer : PatchWriter = { append, block_bytes, digest: Crc32::new(), }
-  let scratch = @buffer.Buffer::Buffer(size_hint=34)
-  scratch.write_bytes(b"BPS1"[:])
-  write_number(scratch, source.size)
-  write_number(scratch, target.size)
-  write_number(scratch, metadata.length().to_uint64())
-  let header = scratch.to_bytes()
-  writer.write(header[:], true)
-  writer.write(metadata, true)
+  let mut at = writer.header(source.size, target.size, metadata)
+  let scratch = @buffer.Buffer::Buffer(size_hint=20)
   let cursor = EncodeCursor::new(source.size, target.size)
-  let mut at = header.length() + metadata.length()
   for action in actions {
     let entry = cursor.next(action, at)
     scratch.reset()
@@ -218,13 +253,7 @@ pub fn encode_to(
     writer.write(entry.literal, true)
     at += prefix.length() + entry.literal.length()
   }
-  scratch.reset()
-  push_u32_le(scratch, source.crc)
-  push_u32_le(scratch, target.crc)
-  writer.write(scratch.to_bytes()[:], true)
-  scratch.reset()
-  push_u32_le(scratch, writer.digest.value())
-  writer.write(scratch.to_bytes()[:], false)
+  writer.footer(source.crc, target.crc)
   size
 }
 

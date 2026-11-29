@@ -155,6 +155,27 @@ pub fn write_created_patch(
 }
 
 ///|
+pub fn write_linear_patch(
+  host : Host,
+  source_size : String,
+  target_size : String,
+  metadata : Bytes,
+) -> Unit {
+  let source = range_source(host, source_size, host_read_source)
+  let target = range_source(host, target_size, host_read_target)
+  ignore(
+    @bps.create_linear_to(
+      source,
+      target,
+      host_writer(host),
+      metadata=metadata[:],
+    ),
+  ) catch {
+    error => fail_host(error.message())
+  }
+}
+
+///|
 pub fn compose_patches(first : Bytes, second : Bytes, host : Host) -> Unit {
   ignore(
     @bps.compose_to(@bps.parse(first), @bps.parse(second), host_writer(host)),

@@ -8,18 +8,18 @@
 
 ## 2. 项目简介
 
-地图、设备模型和前端资源经常以独立二进制文件分发。用户已经持有旧版时，重新分发完整文件会增加传输和存储成本。MoonBPS 将公开的 BPS1 补丁格式实现为可直接嵌入 MoonBit 与 WebAssembly 的库，并提供离线命令行。使用方可生成标准补丁、对照旧文件恢复新版、验证结果后发布，也可以从已有补丁选择多版本更新路线、合并两级补丁或读取目标中的局部区段。
+地图、设备模型和前端资源经常以独立二进制文件分发。用户已经持有旧版时，重新分发完整文件会增加传输和存储成本。MoonBPS 将公开的 BPS1 补丁格式实现为可直接嵌入 MoonBit 与 WebAssembly 的库，并提供离线命令行。使用方可生成标准补丁、对照旧文件恢复新版、验证结果后发布，也可以从已有补丁选择多版本更新路线、把有序补丁链合成为一个标准 BPS1 文件或读取目标中的局部区段。
 
 ## 3. 项目方向与通用性
 
 方向为基础软件和二进制数据处理。输入是任意字节序列、标准 BPS1 文件以及提供随机访问的宿主存储。库不依赖特定文件后缀、业务字段、数据库表结构或单一设备。协议核心通过回调接入内存和文件，文件适配负责暂存与最终发布。WebAssembly 应用可在 MoonBit 模块内直接调用协议实现。
 
-MoonBit 生态已有 VCDIFF、bsdiff 和 rdiff 等二进制差分项目。以 2026 年 11 月 29 日检索 Mooncakes 和 GitHub 的可见结果为限，检索了 `BPS`、`BPS1`、`beat patch` 和 `Floating IPS`，未找到可接入 MoonBit 的 BPS1 实现。现有近邻作品与 MoonBPS 的输入格式及互操作工具如下。流式应用、版本选路和范围读取是已有生态能力，细项和实测差异见 [生态对照](docs/ECOSYSTEM.md)。[MoonBit VCDIFF](https://mooncakes.io/docs/yangxixi00/moon_vcdiff) · [moonbsdiff](https://mooncakes.io/docs/BigSaltyMan/moonbsdiff) · [moonrdiff](https://mooncakes.io/docs/serikaonoe123/moonrdiff)
+MoonBit 生态已有 VCDIFF、bsdiff 和 rdiff 等二进制差分项目。2026 年 11 月 30 日复查了 Mooncakes 和 GitHub 的公开包及仓库，并对照了近邻实现的公开接口。现有近邻作品与 MoonBPS 的输入格式及互操作工具如下。流式应用、版本选路和范围读取是已有生态能力，细项和实测差异见 [生态对照](docs/ECOSYSTEM.md)。[MoonBit VCDIFF](https://mooncakes.io/docs/yangxixi00/moon_vcdiff) · [moonbsdiff](https://mooncakes.io/docs/BigSaltyMan/moonbsdiff) · [moonrdiff](https://mooncakes.io/docs/serikaonoe123/moonrdiff)
 
 | 项目 | 对应格式和场景 |
 | --- | --- |
 | `moon_vcdiff` | VCDIFF 增量文件、窗口索引和区间解码 |
-| `moonbsdiff` | BSDIFF40 生成、流式应用、版本路线清单，支持 Wasm GC |
+| `moonbsdiff` | BSDIFF40 生成、流式应用、多跳选路与离线逐段更新，支持 Wasm GC |
 | `moonrdiff` | rdiff 兼容签名、增量生成与补丁解码 |
 | MoonBPS | 原生读写 BPS1，可与 Floating IPS 交换产物，并对 BPS1 发布链选路、合成与按区间预览 |
 
@@ -37,14 +37,14 @@ MoonBit 生态已有 VCDIFF、bsdiff 和 rdiff 等二进制差分项目。以 20
 
 1. **标准读写**。实现 BPS1 头部、偏置变长整数、二进制元数据、`SourceRead`、`TargetRead`、`SourceCopy`、`TargetCopy`、源目标各自的相对游标和三段 CRC-32。读取目标历史允许合法重叠。对空文件、截断、边界外位移、过宽整数和资源预算给出明确结果。
 2. **有界文件应用与补丁生成**。纯 MoonBit 使用 UInt64 表示文件偏移，并分开解析指令与标志位。源与补丁通过范围读，目标写入可回读的暂存区。历史重叠时从已经写出的字节取得至多一个种子周期，在当前块内展开。生成端提供内存差分与按块线性扫描两条路径，两者写出同一标准格式。
-3. **多版本处理与嵌入**。在补丁目录中过滤并求最小下载字节路径，提供两级合成和目标范围预览。合成首先比对中间结果的尺寸及 CRC，然后将下游读取投影到上游区间。重复历史转换为前缀种子与目标历史复制，避免完整展开。范围预览和完整目标 CRC 分别验证。
+3. **多版本处理与嵌入**。在补丁目录中过滤并求最小下载字节路径，提供补丁链合成和目标范围预览。合成首先比对中间结果的尺寸及 CRC，然后将下游读取投影到上游区间。重复历史转换为前缀种子与目标历史复制，避免完整展开。范围预览和完整目标 CRC 分别验证。
 4. **独立验收**。阶段一完成线格式和边界测试。阶段二完成 Wasm、Wasm GC、JS 后端及实际文件应用。阶段三用 Floating IPS v198 双向生成和应用，验证组合补丁、8 MiB 量级的字面量文件、并发发布和失败清理。本地已完成这三阶段。还验证了超过 32 位的真实文件偏移，并从发布候选包解出库，使用独立 MoonBit 模块运行 Wasm 示例。浏览器宿主是预期集成场景。Native 执行由 [Ubuntu CI](https://github.com/CJR-zhang/MoonBPS/actions) 验证。格式的全量行为与可配置执行边界见 [格式范围](docs/FORMAT.md)。
 
 默认 I/O 块为 64 KiB。默认限制为单个补丁 64 MiB、源或目标各 16 GiB、元数据 1 MiB、100 万条指令，调用方可调整。16 GiB 是默认资源配置。实测源文件约 4 GiB，实际读取偏移超过 2³²。BPS1 线格式可表达更宽的值，UInt64 是本实现的量值边界。CRC-32 用于格式要求的内容完整性，发布者认证由集成方提供。[技术设计](docs/DESIGN.md) · [验收与复现](docs/VALIDATION.md)
 
 ## 6. 项目类型
 
-**原创项目，依据公开规范独立实现。** 协议解析、编码、范围回放、两级合成、多版本选路和宿主适配为本项目代码。Floating IPS 用作独立互操作对照工具。
+**原创项目，依据公开规范独立实现。** 协议解析、编码、范围回放、补丁链合成、多版本选路和宿主适配为本项目代码。Floating IPS 用作独立互操作对照工具。
 
 ## 7. 参考项目、格式来源与许可证
 

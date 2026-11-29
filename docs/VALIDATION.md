@@ -20,7 +20,7 @@
 | 错误与并发 | 错误 CRC、错源、截断、越界历史和目的文件冲突均按预期处理。并发向同名位置提交仅一个成功。注入清理错误时，已发布的结果仍成功，损坏补丁仍报告原始 CRC 错误 |
 | 地址边界 | 除 UInt64 线格式测试外，实际读取 4,294,979,675 字节的 NTFS 稀疏源文件，从偏移 4,294,979,641 输出 34 字节，逐字节核对，SHA-256 一致 |
 | 打包和嵌入 | 本地 `moon package` 通过。独立 MoonBit 消费模块从归档导入，在 Wasm 上验证生成、应用、预览和目标 CRC |
-| Native | 本机类型检查通过。Linux Native 实跑可在对应发布提交的 [GitHub Actions](https://github.com/CJR-zhang/MoonBPS/actions) 中复核 |
+| Native | 本机类型检查通过。[0.2.0 的 Ubuntu 作业](https://github.com/CJR-zhang/MoonBPS/actions/runs/46282760289) 实跑通过 63 项测试 |
 
 [互操作原始结果 JSON](evidence/interop-v198-windows.json) · [实际高位偏移 JSON](evidence/wide-offset-windows.json) · [格式边界 JSON](evidence/spec-interop-v198-windows.json) · [三段合成 JSON](evidence/chain-interop-v198-windows.json)
 

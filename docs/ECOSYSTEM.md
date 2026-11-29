@@ -6,7 +6,7 @@ MoonBPS 的主要输入和输出是标准 BPS1 补丁。发布方可以沿用已
 
 | 项目 | 已确认的范围 | 与 MoonBPS 的接口关系 |
 | --- | --- | --- |
-| [MoonBSDiff](https://mooncakes.io/docs/BigSaltyMan/moonbsdiff) | BSDIFF40、流式应用、版本路线清单、Wasm GC | 已覆盖多项差分更新流程。BPS1 的指令、独立相对游标和校验尾字段需要专用编码与回放 |
+| [MoonBSDiff](https://mooncakes.io/docs/BigSaltyMan/moonbsdiff) | BSDIFF40、流式应用、多跳选路与离线逐段应用、Wasm GC | 已覆盖多步更新计划与执行。MoonBPS 用 BPS1 指令的范围重写，将整条补丁链生成一个可独立分发、可由 Flips 应用的标准文件 |
 | [MoonBit VCDIFF](https://mooncakes.io/docs/yangxixi00/moon_vcdiff) | RFC 3284 VCDIFF、窗口索引和区间解码 | 区间访问已有成熟用法。MoonBPS 将区间读取接入 BPS1 的目标历史引用与重叠复制 |
 | [moonrdiff](https://mooncakes.io/docs/serikaonoe123/moonrdiff) | rdiff 兼容签名、增量生成及应用 | 通过 rdiff 产物交换数据。MoonBPS 可接入现有 `.bps` 文件和发布流程 |
 | [Floating IPS v198](https://github.com/Sir-Walrus/Flips/releases/tag/v198) | 独立 BPS1 创建和应用工具 | 双方实际交换补丁。MoonBPS 将同一线格式作为 MoonBit 库接口提供，可用于 Wasm 与自定义范围存储 |

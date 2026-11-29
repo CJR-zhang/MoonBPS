@@ -1,5 +1,5 @@
 import {
-  "HYF-ai2006/moonbps" @bps,
+  "CJR-zhang/moonbps" @bps,
   "moonbitlang/core/string",
 }
 

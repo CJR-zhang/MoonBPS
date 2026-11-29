@@ -1,4 +1,4 @@
-name = "HYF-ai2006/moonbps"
+name = "CJR-zhang/moonbps"
 
 version = "0.1.0"
 
@@ -10,7 +10,7 @@ license = "Apache-2.0"
 
 readme = "README.md"
 
-repository = "https://github.com/HYF-ai2006/MoonBPS"
+repository = "https://github.com/CJR-zhang/MoonBPS"
 
 keywords = [ "bps", "binary-patch", "wasm" ]
 

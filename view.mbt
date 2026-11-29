@@ -194,11 +194,15 @@ pub fn VirtualImage::read_many(
 
 ///|
 /// Verify the full advertised target CRC using bounded windows and no target
-/// file. Sequential apply is preferable when persisting the complete result.
+/// file. The default window is capped by the view configuration.
+/// Sequential apply is preferable when persisting the complete result.
 pub fn VirtualImage::verify_target(
   self : VirtualImage,
-  window_bytes~ : Int32 = default_block_bytes,
+  window_bytes? : Int32,
 ) -> Unit raise BpsError {
+  let window_bytes = window_bytes.unwrap_or(
+    block_length(self.options.max_window_bytes.to_uint64(), default_block_bytes),
+  )
   guard window_bytes > 0 && window_bytes <= self.options.max_window_bytes else {
     raise Limit("verification window exceeds the virtual-image budget")
   }

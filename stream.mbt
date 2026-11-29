@@ -34,6 +34,7 @@ pub fn PatchStream::action_count(self : PatchStream) -> Int32 {
 ///|
 fn range_bytes(
   source : Source,
+  location : String,
   start : UInt64,
   size : Int32,
   block_bytes : Int32,
@@ -42,7 +43,7 @@ fn range_bytes(
     return if size == 0 {
       b""
     } else {
-      read_exact(source.read, "patch", start, size)
+      read_exact(source.read, location, start, size)
     }
   }
   let out = @buffer.Buffer::Buffer(size_hint=size)
@@ -50,7 +51,7 @@ fn range_bytes(
     let length = block_length((size - done).to_uint64(), block_bytes)
     let bytes = read_exact(
       source.read,
-      "patch",
+      location,
       start + done.to_uint64(),
       length,
     )
@@ -108,10 +109,16 @@ pub fn open_patch(
 ) -> PatchStream raise BpsError {
   check_block_size(block_bytes)
   let body_end = check_patch_size(patch.size, limits)
-  guard range_bytes(patch, 0UL, 4, block_bytes) == b"BPS1" else {
+  guard range_bytes(patch, "patch", 0UL, 4, block_bytes) == b"BPS1" else {
     raise Invalid(0, "expected BPS1 magic")
   }
-  let footer_bytes = range_bytes(patch, body_end.to_uint64(), 12, block_bytes)
+  let footer_bytes = range_bytes(
+    patch,
+    "patch",
+    body_end.to_uint64(),
+    12,
+    block_bytes,
+  )
   let footer = verify_footer(
     footer_bytes[:],
     prefix_crc(patch, patch.size - 4UL, block_bytes),
@@ -120,6 +127,7 @@ pub fn open_patch(
   let layout = read_layout(reader, limits)
   let metadata = range_bytes(
     patch,
+    "patch",
     layout.metadata_at.to_uint64(),
     layout.actions_at - layout.metadata_at,
     block_bytes,
@@ -142,7 +150,8 @@ pub fn open_patch(
 
 ///|
 /// Replay a validated stream. The underlying patch and source must remain
-/// stable from validation through replay.
+/// stable from validation through replay. The replay block size bounds source
+/// and target callbacks. Patch reads also retain the limit used at open time.
 pub fn PatchStream::apply_to(
   self : PatchStream,
   source : Source,
@@ -150,7 +159,7 @@ pub fn PatchStream::apply_to(
   block_bytes~ : Int32 = default_block_bytes,
 ) -> Unit raise BpsError {
   check_block_size(block_bytes)
-  let transfer = if self.patch_block_bytes < block_bytes {
+  let patch_block_bytes = if self.patch_block_bytes < block_bytes {
     self.patch_block_bytes
   } else {
     block_bytes
@@ -159,15 +168,17 @@ pub fn PatchStream::apply_to(
     self.patch,
     self.layout.actions_at,
     self.body_end,
-    transfer,
+    patch_block_bytes,
   )
   let decoder = Decoder::new(reader, self.layout, self.count)
   run_replay(
     self.info,
     source,
     target,
-    transfer,
+    block_bytes,
     () => decoder.next().map(action => action.replay()),
-    (at, count) => read_exact(self.patch.read, "patch literal", at, count)[:],
+    (at, count) => {
+      range_bytes(self.patch, "patch literal", at, count, patch_block_bytes)[:]
+    },
   )
 }

@@ -147,3 +147,38 @@ test "stream validates 64-bit declared images without allocating source or targe
   assert_eq(patch.info().target_size, 5UL << 30)
   assert_eq(patch.action_count(), 1)
 }
+
+///|
+test "stream patch read cap does not shrink source and target blocks" {
+  let source = b"ABCDEFGHIJKLMNOPQRST"
+  let literal = b"literal-part"
+  let expected = b"ABCDEFGHIJKLMNOPQRSTliteral-partABCDEFGHIJKLMNOPQRST"
+  let commands = [
+    SourceRead(20UL),
+    TargetRead(literal[:]),
+    TargetCopy(0UL, 20UL),
+  ]
+  let data = encode(signature(source[:]), signature(expected[:]), commands[:])
+  let patch_reads = []
+  let source_reads = []
+  let writes = []
+  let patch = open_patch(measured_source(data, patch_reads, 3), block_bytes=3)
+  let output = @buffer.Buffer::Buffer()
+  let base = memory_store(output, 8)
+  let target : TargetStore = {
+    read: base.read,
+    append: bytes => {
+      writes.push(bytes.length())
+      (base.append)(bytes)
+    },
+  }
+  patch.apply_to(
+    measured_source(source, source_reads, 8),
+    target,
+    block_bytes=8,
+  )
+  assert_eq(output.to_bytes(), expected)
+  assert_true(patch_reads.all(count => count > 0 && count <= 3))
+  assert_eq(source_reads, [8, 8, 4, 8, 8, 4])
+  assert_eq(writes, [8, 8, 4, 8, 4, 8, 8, 4])
+}

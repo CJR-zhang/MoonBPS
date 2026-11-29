@@ -135,3 +135,19 @@ test "virtual image terminates projection of long history chains at its step bud
   }
   assert_true(long is Err(Limit(_)))
 }
+
+///|
+test "virtual image default verification respects a small window budget" {
+  let (patch, source, _) = view_fixture()
+  let options = { ..ViewOptions::default(), max_window_bytes: 5, }
+  let image = open_view(patch, Source::from_bytes(source), options~)
+  image.verify_target()
+  for window_bytes in [0, 6] {
+    let invalid : Result[Unit, BpsError] = Ok(
+      image.verify_target(window_bytes~),
+    ) catch {
+      error => Err(error)
+    }
+    assert_true(invalid is Err(Limit(_)))
+  }
+}

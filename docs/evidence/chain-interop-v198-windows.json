@@ -1,0 +1,8 @@
+{
+  "composeInputs": 3,
+  "combinedBytes": 75,
+  "targetBytes": 125148,
+  "targetSHA256": "570016e5e21aad60a207f56b2a7f409808e6cae15fa9bb519174f5c842fd03df",
+  "metadataSHA256": "21006b464825060413e116e6ad48fbbd04211ed92485c71a6da8b270c89ecaa6",
+  "lateMismatchRejected": true
+}

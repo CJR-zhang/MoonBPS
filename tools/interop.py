@@ -303,6 +303,37 @@ def empty_images(directory):
     return 3
 
 
+def metadata_files(directory):
+    old = b"before metadata check"
+    new = b"after metadata check"
+    metadata = (b"\x00\xff\x80BPS-metadata\x00" * 4900) + b"end"
+    (directory / "old.bin").write_bytes(old)
+    (directory / "new.bin").write_bytes(new)
+    (directory / "metadata.bin").write_bytes(metadata)
+    # Independent patch construction crosses the default 64 KiB metadata read window.
+    patch = patch_bytes(old, new, metadata, command(1, len(new)) + new)
+    (directory / "independent.bps").write_bytes(patch)
+    run(CLI + ["metadata", "independent.bps", "extracted.bin"], directory)
+    verify_file(directory / "extracted.bin", metadata)
+    run(CLI + ["create", "old.bin", "new.bin", "roundtrip.bps", "--metadata", "extracted.bin"], directory)
+    run(CLI + ["metadata", "roundtrip.bps", "roundtrip.bin"], directory)
+    verify_file(directory / "roundtrip.bin", metadata)
+    run(CLI + ["metadata", "independent.bps", "extracted.bin"], directory, "EEXIST")
+    verify_file(directory / "extracted.bin", metadata)
+
+    empty = patch_bytes(old, new, b"", command(1, len(new)) + new)
+    (directory / "empty.bps").write_bytes(empty)
+    run(CLI + ["metadata", "empty.bps", "empty.bin"], directory)
+    verify_file(directory / "empty.bin", b"")
+    corrupt = bytearray(patch)
+    corrupt[64] ^= 1
+    (directory / "corrupt.bps").write_bytes(corrupt)
+    run(CLI + ["metadata", "corrupt.bps", "missing.bin"], directory, "patch CRC-32 mismatch")
+    assert not (directory / "missing.bin").exists()
+    assert not list(directory.glob(".moonbps-*"))
+    return {"bytes": len(metadata), "sha256": sha(metadata), "crcFailurePreservesDestination": True}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--flips", type=Path, required=True, help="official Flips v198 executable")
@@ -324,6 +355,7 @@ def main():
         ("emptyImages", empty_images),
         ("simultaneousPublication", simultaneous_publish),
         ("stagingCleanupFailure", staging_cleanup_failure),
+        ("binaryMetadata", metadata_files),
     ]:
         case = work / name
         case.mkdir()

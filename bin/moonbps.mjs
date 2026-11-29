@@ -14,10 +14,11 @@ const bindingUrl = new URL("../_build/js/release/build/cmd/node/node.js", import
 
 const usage = [
   "moonbps inspect PATCH",
+  "moonbps metadata PATCH DEST",
   "moonbps apply PATCH SOURCE DEST [--block-size BYTES]",
   "moonbps create SOURCE TARGET PATCH [--metadata FILE]",
   "moonbps create-linear SOURCE TARGET PATCH [--metadata FILE]",
-  "moonbps compose FIRST SECOND PATCH",
+  "moonbps compose FIRST SECOND [NEXT ...] PATCH",
   "moonbps preview PATCH SOURCE OFFSET LENGTH DEST",
   "moonbps route SOURCE TARGET-BYTES TARGET-CRC32 [--catalog FILE] [--scan-budget BYTES] [PATCH...]",
 ].join("\n");
@@ -29,6 +30,9 @@ function commandLine(argv) {
   }
   if (operation === "inspect" && args.length === 1) {
     return { operation, patch: args[0] };
+  }
+  if (operation === "metadata" && args.length === 2) {
+    return { operation, patch: args[0], destination: args[1] };
   }
   if (operation === "apply" && (args.length === 3 || args.length === 5)) {
     const [patch, source, destination, flag, value] = args;
@@ -51,9 +55,8 @@ function commandLine(argv) {
     }
     return { operation, source, target, destination, metadata };
   }
-  if (operation === "compose" && args.length === 3) {
-    const [first, second, destination] = args;
-    return { operation, first, second, destination };
+  if (operation === "compose" && args.length >= 3) {
+    return { operation, patches: args.slice(0, -1), destination: args.at(-1) };
   }
   if (operation === "preview" && args.length === 5) {
     const [patch, source, offset, count, destination] = args;
@@ -228,16 +231,20 @@ function applyFile(binding, { patch: patchPath, source, destination, blockBytes 
   });
 }
 
-function inspectFile(binding, filename, expectedSize) {
+function readPatchFile(read, filename, expectedSize) {
   return withInput(filename, (patch) => {
     if (expectedSize !== undefined && patch.size !== expectedSize) {
       throw new Error("patch size changed after catalog preflight: " + filename);
     }
     const callbacks = { readPatch: (at, length) => readExact(patch.fd, BigInt(at), length) };
-    const result = binding.inspect_patch(callbacks, patch.size.toString());
+    const result = read(callbacks, patch.size.toString());
     patch.unchanged();
-    return JSON.parse(result);
+    return result;
   });
+}
+
+function inspectFile(binding, filename, expectedSize) {
+  return JSON.parse(readPatchFile(binding.inspect_patch, filename, expectedSize));
 }
 
 function baseReader(base) {
@@ -367,6 +374,11 @@ async function main(argv) {
     case "inspect":
       console.log(JSON.stringify(inspectFile(binding, options.patch), null, 2));
       break;
+    case "metadata": {
+      const bytes = readPatchFile(binding.extract_metadata, options.patch);
+      withStagedOutput(options.destination, fd => writeExact(fd, 0, bytes));
+      break;
+    }
     case "apply":
       applyFile(binding, options);
       break;
@@ -386,10 +398,14 @@ async function main(argv) {
       break;
     }
     case "compose": {
-      const first = readBounded(options.first, patchLimit);
-      const second = readBounded(options.second, patchLimit);
+      const loadPatch = index => readBounded(options.patches[index], patchLimit);
       withStagedOutput(options.destination, fd => {
-        binding.compose_patches(first, second, streamOutput(fd));
+        const output = streamOutput(fd);
+        if (options.patches.length === 2) {
+          binding.compose_patches(loadPatch(0), loadPatch(1), output);
+        } else {
+          binding.compose_patch_chain({ ...output, loadPatch }, options.patches.length);
+        }
       });
       break;
     }

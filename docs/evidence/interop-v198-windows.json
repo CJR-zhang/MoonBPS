@@ -120,5 +120,10 @@
   "stagingCleanupFailure": {
     "publishedOutputPreserved": true,
     "originalFailurePreserved": true
+  },
+  "binaryMetadata": {
+    "bytes": 78403,
+    "sha256": "77de967a03b1183e11fc569077acbabb4b7a37ac611c67cdd9bc552e1294b80a",
+    "crcFailurePreservesDestination": true
   }
 }

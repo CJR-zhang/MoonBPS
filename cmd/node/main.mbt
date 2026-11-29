@@ -27,6 +27,10 @@ extern "js" fn host_read_target(
   #| (host, at, count) => host.readTarget(at, count)
 
 ///|
+extern "js" fn host_load_patch(host : Host, index : Int32) -> Bytes =
+  #| (host, index) => host.loadPatch(index)
+
+///|
 extern "js" fn host_append(host : Host, bytes : Bytes) -> Unit =
   #| (host, bytes) => { host.append(bytes); }
 
@@ -114,6 +118,17 @@ pub fn inspect_patch(host : Host, patch_size : String) -> String {
 }
 
 ///|
+pub fn extract_metadata(host : Host, patch_size : String) -> Bytes {
+  let source = range_source(host, patch_size, host_read_patch)
+  @bps.open_patch(source).info().metadata.to_owned() catch {
+    error => {
+      fail_host(error.message())
+      b""
+    }
+  }
+}
+
+///|
 pub fn apply_patch(
   host : Host,
   patch_size : String,
@@ -179,6 +194,19 @@ pub fn write_linear_patch(
 pub fn compose_patches(first : Bytes, second : Bytes, host : Host) -> Unit {
   ignore(
     @bps.compose_to(@bps.parse(first), @bps.parse(second), host_writer(host)),
+  ) catch {
+    error => fail_host(error.message())
+  }
+}
+
+///|
+pub fn compose_patch_chain(host : Host, patch_count : Int32) -> Unit {
+  ignore(
+    @bps.compose_chain_to(
+      patch_count,
+      index => @bps.parse(host_load_patch(host, index)),
+      host_writer(host),
+    ),
   ) catch {
     error => fail_host(error.message())
   }

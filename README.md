@@ -27,8 +27,9 @@ node bin/moonbps.mjs apply update.bps old.bin restored.bin --block-size 65536
 | `create SOURCE TARGET PATCH [--metadata FILE]` | 内存索引策略，识别同位置数据、移动区段和目标重复数据 |
 | `create-linear SOURCE TARGET PATCH [--metadata FILE]` | 按块扫描磁盘文件，复用同位置的相等区段；输出是标准 BPS1 |
 | `inspect PATCH` | 校验补丁 CRC 和结构，输出尺寸、三段 CRC 和指令统计 |
+| `metadata PATCH DEST` | 校验补丁后将原始元数据导出为二进制文件 |
 | `apply PATCH SOURCE DEST [--block-size BYTES]` | 校验三段 CRC、按块应用补丁并发布新文件 |
-| `compose FIRST SECOND PATCH` | 由 A→B 和 B→C 直接生成 A→C，保留 B→C 的元数据 |
+| `compose FIRST SECOND [NEXT ...] PATCH` | 只输入补丁文件，把按顺序排列的链合成为单个补丁并保留最后一级的元数据 |
 | `preview PATCH SOURCE OFFSET LENGTH DEST` | 校验补丁和源文件后读取目标区间，偏移和长度为十进制 |
 | `route SOURCE TARGET-BYTES TARGET-CRC32 [--catalog FILE] [--scan-budget BYTES] [PATCH...]` | 从补丁目录为指定目标选路，目标 CRC 用 8 位十六进制表示 |
 

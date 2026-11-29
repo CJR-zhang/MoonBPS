@@ -10,10 +10,12 @@ options(
     "js": {
       "exports": [
         "inspect_patch",
+        "extract_metadata",
         "apply_patch",
         "write_created_patch",
         "write_linear_patch",
         "compose_patches",
+        "compose_patch_chain",
         "preview_patch",
         "source_checksum",
         "choose_route",

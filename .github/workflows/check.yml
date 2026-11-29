@@ -70,5 +70,7 @@ jobs:
           python tools/interop.py --flips work/flips/flips.exe
       - name: Verify independently constructed BPS1 boundary vectors
         run: python tools/spec_interop.py --flips work/flips/flips.exe
+      - name: Verify patch-only chain composition
+        run: python tools/chain_interop.py --flips work/flips/flips.exe
       - name: Verify route catalogs and scan preflight
         run: python tools/route_catalog_test.py

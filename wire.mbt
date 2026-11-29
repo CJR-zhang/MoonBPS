@@ -7,6 +7,7 @@ pub suberror BpsError {
   SourceCrc(UInt32, UInt32)
   TargetCrc(UInt32, UInt32)
   Io(String)
+  Incompatible(String)
 } derive(Eq)
 
 ///|

@@ -107,6 +107,7 @@ pub fn BpsError::message(self : BpsError) -> String {
       "source CRC-32 mismatch: expected \{expected}, got \{actual}"
     TargetCrc(expected, actual) =>
       "target CRC-32 mismatch: expected \{expected}, got \{actual}"
+    Incompatible(detail) => "incompatible patches: \{detail}"
     Io(detail) => "storage error: \{detail}"
   }
 }

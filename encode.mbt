@@ -2,7 +2,7 @@
 pub(all) struct ImageSignature {
   size : UInt64
   crc : UInt32
-} derive(Eq)
+} derive(Eq, Hash)
 
 ///|
 pub fn signature(bytes : BytesView) -> ImageSignature {

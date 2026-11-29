@@ -26,4 +26,4 @@ BPS1 的整数编码在理论上可表示任意宽度。原作者的参考代码
 - 互操作阶段同时用独立 Python 字节构造和 Floating IPS 参考执行验证实际输入与输出。
 - 部署阶段验证 Wasm、Wasm GC、JS、Linux Native、Windows 文件操作和独立注册表安装。
 
-[验收与复验命令](VALIDATION.md) · [生态对照](ECOSYSTEM.md)
+[独立的格式边界测试](../tools/spec_interop.py) · [实测数据](evidence/spec-interop-v198-windows.json) · [验收与复验命令](VALIDATION.md) · [生态对照](ECOSYSTEM.md)

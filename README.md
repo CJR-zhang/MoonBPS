@@ -42,7 +42,7 @@ node bin/moonbps.mjs apply update.bps old.bin restored.bin --block-size 65536
 在调用方项目中添加 `CJR-zhang/moonbps`，再在包配置中以 `@moonbps` 别名导入。版本列表见 [Mooncakes 模块页](https://mooncakes.io/docs/CJR-zhang/moonbps)。
 
 ```sh
-moon add CJR-zhang/moonbps@0.1.0
+moon add CJR-zhang/moonbps@0.2.0
 ```
 
 ```text

@@ -32,7 +32,7 @@ node bin/moonbps.mjs apply update.bps old.bin restored.bin --block-size 65536
 | `preview PATCH SOURCE OFFSET LENGTH DEST` | 校验补丁和源文件后读取目标区间，偏移和长度为十进制 |
 | `route SOURCE TARGET-BYTES TARGET-CRC32 PATCH...` | 从补丁目录为指定目标选路，目标 CRC 用 8 位十六进制表示 |
 
-文件命令在支持硬链接的本地文件系统上发布结果，同名目的文件会保留。局部预览只验证实际源文件和补丁，整目标校验可调用 `VirtualImage::verify_target` 或执行 `apply`。
+文件命令在支持硬链接的本地文件系统上发布结果，同名目的文件会保留。暂存清理失败时会提示对应路径，应用结果仍按发布操作判定。局部预览只验证实际源文件和补丁，整目标校验可调用 `VirtualImage::verify_target` 或执行 `apply`。
 
 ## MoonBit 接入
 
@@ -52,4 +52,4 @@ let restored = @moonbps.apply(patch, old)
 
 BPS1 的文件头、偏置变长整数、二进制元数据、四种指令、两个有符号相对游标、重叠目标复制和三段 CRC 都有实现与用例。源和目标的地址使用 UInt64；一般部署的默认上限为每个源或目标 16 GiB、补丁 64 MiB、元数据 1 MiB、100 万条指令。库调用方可调整资源限制。普通 `create` 在每个输入 64 MiB 的默认内存预算内使用索引。`create-linear` 用于更大的文件，补丁仍受资源上限约束。CRC-32 用于 BPS1 的内容完整性校验，签名与发布者认证由上层系统负责。[BPS1 原作者规范](https://floating.muncher.se/byuu/bps/bps_spec.html)
 
-[技术设计](docs/DESIGN.md) · [验收复现](docs/VALIDATION.md) · [申报书](PROPOSAL.md) · [来源与许可证](THIRD_PARTY.md)
+[技术设计](docs/DESIGN.md) · [验收复现](docs/VALIDATION.md) · [比赛验收复核](docs/ACCEPTANCE.md) · [技术事实资料](PROPOSAL.md) · [来源与许可证](THIRD_PARTY.md)

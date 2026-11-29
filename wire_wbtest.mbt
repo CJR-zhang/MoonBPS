@@ -1,0 +1,62 @@
+///|
+test "IEEE CRC-32 and incremental update" {
+  assert_eq(crc32(b""[:]), 0U)
+  assert_eq(crc32(b"123456789"[:]), 0xcbf43926U)
+  let state = Crc32::new().update(b"1234"[:]).update(b"56789"[:])
+  assert_eq(state.value(), 0xcbf43926U)
+}
+
+///|
+test "BPS variable integers at digit boundaries" {
+  let vectors : Array[(UInt64, Bytes)] = [
+    (0UL, b"\x80"),
+    (127UL, b"\xff"),
+    (128UL, b"\x00\x80"),
+    (16511UL, b"\x7f\xff"),
+    (16512UL, b"\x00\x00\x80"),
+    (max_u64, b"\x7f\x7e\x7e\x7e\x7e\x7e\x7e\x7e\x7e\x80"),
+  ]
+  for vector in vectors {
+    let (value, expected) = vector
+    let writer = @buffer.Buffer::Buffer()
+    write_number(writer, value)
+    assert_eq(writer.to_bytes(), expected)
+    assert_eq(number_size(value), expected.length())
+    let reader = { data: expected[:], pos: 0, }
+    assert_eq(reader.number(), value)
+    assert_eq(reader.pos, expected.length())
+  }
+}
+
+///|
+test "unterminated and overflowing variable integers" {
+  let short = { data: b"\x00\x7f"[:], pos: 0, }
+  let overflow = {
+    data: b"\x7f\x7e\x7e\x7e\x7e\x7e\x7e\x7e\x7e\x81"[:],
+    pos: 0,
+  }
+  let short_error : Result[UInt64, BpsError] = Ok(short.number()) catch {
+    e => Err(e)
+  }
+  let overflow_error : Result[UInt64, BpsError] = Ok(overflow.number()) catch {
+    e => Err(e)
+  }
+  inspect(short_error is Err(Invalid(0, _)), content="true")
+  inspect(overflow_error is Err(Invalid(0, _)), content="true")
+}
+
+///|
+test "signed BPS relative cursor" {
+  assert_eq(decode_offset(99UL, 9UL, 0), 95UL)
+  assert_eq(decode_offset(0UL, 1UL, 0), 0UL)
+  assert_eq(encode_offset(99UL, 95UL), Some(9UL))
+  assert_eq(encode_offset(99UL, 120UL), Some(42UL))
+  let before_start : Result[UInt64, BpsError] = Ok(decode_offset(0UL, 3UL, 5)) catch {
+    e => Err(e)
+  }
+  let after_end : Result[UInt64, BpsError] = Ok(decode_offset(max_u64, 2UL, 7)) catch {
+    e => Err(e)
+  }
+  inspect(before_start is Err(Invalid(5, _)), content="true")
+  inspect(after_end is Err(Invalid(7, _)), content="true")
+}

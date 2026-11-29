@@ -64,4 +64,4 @@ let restored = @moonbps.apply(patch, old)
 
 BPS1 的文件头、偏置变长整数、二进制元数据、四种指令、两个有符号相对游标、重叠目标复制和三段 CRC 都有实现与用例。源和目标的地址使用 UInt64；一般部署的默认上限为每个源或目标 16 GiB、补丁 64 MiB、元数据 1 MiB、100 万条指令。库调用方可调整资源限制。普通 `create` 在每个输入 64 MiB 的默认内存预算内使用索引。`create-linear` 用于更大的文件，补丁仍受资源上限约束。CRC-32 用于 BPS1 的内容完整性校验，签名与发布者认证由上层系统负责。[BPS1 原作者规范](https://floating.muncher.se/byuu/bps/bps_spec.html)
 
-[技术设计](docs/DESIGN.md) · [验收复现](docs/VALIDATION.md) · [比赛验收复核](docs/ACCEPTANCE.md) · [技术事实资料](PROPOSAL.md) · [来源与许可证](THIRD_PARTY.md)
+[生态对照](docs/ECOSYSTEM.md) · [格式范围](docs/FORMAT.md) · [技术设计](docs/DESIGN.md) · [验收复现](docs/VALIDATION.md) · [比赛验收复核](docs/ACCEPTANCE.md) · [技术事实资料](PROPOSAL.md) · [来源与许可证](THIRD_PARTY.md)

@@ -14,16 +14,16 @@
 
 方向为基础软件和二进制数据处理。输入是任意字节序列、标准 BPS1 文件以及提供随机访问的宿主存储。库不依赖特定文件后缀、业务字段、数据库表结构或单一设备。协议核心通过回调接入内存和文件，文件适配负责暂存与最终发布。WebAssembly 应用可在 MoonBit 模块内直接调用协议实现。
 
-MoonBit 生态已有 VCDIFF、bsdiff 和 rdiff 等二进制差分项目。以 2026 年 11 月 29 日检索 Mooncakes 和 GitHub 的可见结果为限，检索了 `BPS`、`BPS1`、`beat patch` 和 `Floating IPS`，未找到可接入 MoonBit 的 BPS1 实现。现有近邻作品与 MoonBPS 的输入格式及互操作工具如下。[MoonBit VCDIFF](https://mooncakes.io/docs/yangxixi00/moon_vcdiff) · [moonbsdiff](https://mooncakes.io/docs/BigSaltyMan/moonbsdiff) · [moonrdiff](https://mooncakes.io/docs/serikaonoe123/moonrdiff)
+MoonBit 生态已有 VCDIFF、bsdiff 和 rdiff 等二进制差分项目。以 2026 年 11 月 29 日检索 Mooncakes 和 GitHub 的可见结果为限，检索了 `BPS`、`BPS1`、`beat patch` 和 `Floating IPS`，未找到可接入 MoonBit 的 BPS1 实现。现有近邻作品与 MoonBPS 的输入格式及互操作工具如下。流式应用、版本选路和范围读取是已有生态能力，细项和实测差异见 [生态对照](docs/ECOSYSTEM.md)。[MoonBit VCDIFF](https://mooncakes.io/docs/yangxixi00/moon_vcdiff) · [moonbsdiff](https://mooncakes.io/docs/BigSaltyMan/moonbsdiff) · [moonrdiff](https://mooncakes.io/docs/serikaonoe123/moonrdiff)
 
 | 项目 | 对应格式和场景 |
 | --- | --- |
-| `moon_vcdiff` | VCDIFF 增量文件与窗口处理 |
+| `moon_vcdiff` | VCDIFF 增量文件、窗口索引和区间解码 |
 | `moonbsdiff` | BSDIFF40 生成、流式应用、版本路线清单，支持 Wasm GC |
 | `moonrdiff` | rdiff 兼容签名、增量生成与补丁解码 |
 | MoonBPS | 原生读写 BPS1，可与 Floating IPS 交换产物，并对 BPS1 发布链选路、合成与按区间预览 |
 
-将 BPS1 引入 MoonBit 的直接收益是保留已有 `.bps` 产物和发布流程。桌面使用者可继续通过 Floating IPS 生成或应用补丁，同一份补丁可以交给 WebAssembly 模块或文件命令执行。两级合成只输入两份标准 BPS1 补丁，输出经 Flips 独立应用复核。rom-weaver 也提供 BPS1 应用和补丁合成，其文档中的合成流程使用原始镜像。[rom-weaver 合成说明](https://rom-weaver.com/docs/create-rom-patches/#build-from-patches-and-cheats)[BPS1 规范](https://floating.muncher.se/byuu/bps/bps_spec.html) · [Floating IPS](https://github.com/Sir-Walrus/Flips)
+将 BPS1 引入 MoonBit 的直接收益是保留已有 `.bps` 产物和发布流程。桌面使用者可继续通过 Floating IPS 生成或应用补丁，同一份补丁可以交给 WebAssembly 模块或文件命令执行。两级合成只输入两份标准 BPS1 补丁，输出经 Flips 独立应用复核。rom-weaver 也提供 BPS1 应用和补丁合成，其文档中的合成流程使用原始镜像。[rom-weaver 合成说明](https://rom-weaver.com/docs/create-rom-patches/#build-from-patches-and-cheats) · [BPS1 规范](https://floating.muncher.se/byuu/bps/bps_spec.html) · [Floating IPS](https://github.com/Sir-Walrus/Flips)
 
 ## 4. 预期使用场景
 

@@ -1,0 +1,32 @@
+{
+  "flipsExecutableSHA256": "ca6b364ccb23ab83ff0f4458f589eac001e7baf74315decde73c878a8eb519fd",
+  "supportedBoundaryVector": {
+    "sourceBytes": 16512,
+    "targetBytes": 8421,
+    "metadataBytes": 16512,
+    "actions": {
+      "sourceRead": 1,
+      "targetRead": 1,
+      "sourceCopy": 4,
+      "targetCopy": 2
+    },
+    "targetSHA256": "8efb306734a88faae81fd3dc2c397fe86da64316a0bfd9287394f133ec2f9e37",
+    "applyBlockSizes": [
+      1,
+      127,
+      128,
+      4093
+    ],
+    "metadataByteExact": [
+      "compose",
+      "create",
+      "create-linear"
+    ]
+  },
+  "moonbpsWidthAndBoundErrors": {
+    "source-over-default-budget": "source byte budget exceeded",
+    "source-over-uint64": "variable-length integer exceeds UInt64",
+    "source-128bit-magnitude": "variable-length integer exceeds UInt64",
+    "unterminated-wide-source": "unterminated variable-length integer"
+  }
+}

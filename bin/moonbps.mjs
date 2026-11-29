@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 const defaultBlockBytes = 64 * 1024;
 const maxBlockBytes = 16 * 1024 * 1024;
+const patchLimit = 64 * 1024 * 1024;
 const plannerInputLimit = 64 * 1024 * 1024;
 const metadataLimit = 1024 * 1024;
 const bindingUrl = new URL("../_build/js/release/build/cmd/node/node.js", import.meta.url);
@@ -12,6 +13,9 @@ const usage = [
   "moonbps inspect PATCH",
   "moonbps apply PATCH SOURCE DEST [--block-size BYTES]",
   "moonbps create SOURCE TARGET PATCH [--metadata FILE]",
+  "moonbps compose FIRST SECOND PATCH",
+  "moonbps preview PATCH SOURCE OFFSET LENGTH DEST",
+  "moonbps route SOURCE TARGET-BYTES TARGET-CRC32 PATCH...",
 ].join("\n");
 
 function commandLine(argv) {
@@ -42,6 +46,29 @@ function commandLine(argv) {
       throw new Error("expected --metadata followed by a file path");
     }
     return { operation, source, target, destination, metadata };
+  }
+  if (operation === "compose" && args.length === 3) {
+    const [first, second, destination] = args;
+    return { operation, first, second, destination };
+  }
+  if (operation === "preview" && args.length === 5) {
+    const [patch, source, offset, count, destination] = args;
+    const length = Number(count);
+    if (!/^[0-9]+$/.test(offset) || !/^[0-9]+$/.test(count) || length > 0x7fffffff) {
+      throw new Error("expected decimal offset and length");
+    }
+    return { operation, patch, source, offset, length, destination };
+  }
+  if (operation === "route" && args.length >= 3) {
+    const [source, targetBytes, hash, ...patches] = args;
+    if (!/^[0-9]+$/.test(targetBytes) || !/^(?:0x)?[0-9a-f]{8}$/i.test(hash)) {
+      throw new Error("expected the target byte length and an eight-digit CRC-32");
+    }
+    if (patches.length > 16384) {
+      throw new Error("patch catalog budget exceeded");
+    }
+    const targetHash = hash.toLowerCase().replace(/^0x/, "");
+    return { operation, source, targetBytes, targetHash, patches };
   }
   throw new Error("invalid command\n" + usage);
 }
@@ -164,6 +191,54 @@ function applyFile(binding, { patch: patchPath, source, destination, blockBytes 
   });
 }
 
+function inspectFile(binding, filename) {
+  return withInput(filename, (patch) => {
+    const callbacks = { readPatch: (at, length) => readExact(patch.fd, BigInt(at), length) };
+    const result = binding.inspect_patch(callbacks, patch.size.toString());
+    patch.unchanged();
+    return JSON.parse(result);
+  });
+}
+
+function baseReader(base) {
+  return { readSource: (at, length) => readExact(base.fd, BigInt(at), length) };
+}
+
+function streamOutput(fd) {
+  let offset = 0;
+  return {
+    append(bytes) {
+      writeExact(fd, offset, bytes);
+      offset += bytes.length;
+    },
+  };
+}
+
+function routeFiles(binding, { source, targetBytes, targetHash, patches }) {
+  const catalog = patches.map(file => {
+    const id = path.resolve(file);
+    const item = inspectFile(binding, id);
+    return {
+      id,
+      sourceBytes: item.sourceBytes,
+      sourceCRC32: item.sourceCRC32.slice(2),
+      targetBytes: item.targetBytes,
+      targetCRC32: item.targetCRC32.slice(2),
+      patchBytes: String(item.patchBytes),
+    };
+  });
+  return withInput(source, (base) => {
+    const bytes = base.size.toString();
+    const hash = binding.source_checksum(baseReader(base), bytes).slice(2);
+    base.unchanged();
+    const route = JSON.parse(binding.choose_route(bytes, hash, targetBytes, targetHash, catalog));
+    if (route === null) {
+      throw new Error("no BPS1 update route reaches the selected target");
+    }
+    return route;
+  });
+}
+
 async function main(argv) {
   const options = commandLine(argv);
   if (options.operation === "help") {
@@ -175,16 +250,9 @@ async function main(argv) {
   }
   const binding = await import(bindingUrl);
   switch (options.operation) {
-    case "inspect": {
-      const report = withInput(options.patch, (patch) => {
-        const callbacks = { readPatch: (at, length) => readExact(patch.fd, BigInt(at), length) };
-        const json = binding.inspect_patch(callbacks, patch.size.toString());
-        patch.unchanged();
-        return JSON.parse(json);
-      });
-      console.log(JSON.stringify(report, null, 2));
+    case "inspect":
+      console.log(JSON.stringify(inspectFile(binding, options.patch), null, 2));
       break;
-    }
     case "apply":
       applyFile(binding, options);
       break;
@@ -193,10 +261,32 @@ async function main(argv) {
       const target = readBounded(options.target, plannerInputLimit);
       const metadata = options.metadata === undefined
         ? Buffer.alloc(0) : readBounded(options.metadata, metadataLimit);
-      const patch = binding.make_patch(source, target, metadata);
-      withStagedOutput(options.destination, fd => writeExact(fd, 0, patch));
+      withStagedOutput(options.destination, fd => {
+        binding.write_created_patch(source, target, metadata, streamOutput(fd));
+      });
       break;
     }
+    case "compose": {
+      const first = readBounded(options.first, patchLimit);
+      const second = readBounded(options.second, patchLimit);
+      withStagedOutput(options.destination, fd => {
+        binding.compose_patches(first, second, streamOutput(fd));
+      });
+      break;
+    }
+    case "preview": {
+      const patch = readBounded(options.patch, patchLimit);
+      const bytes = withInput(options.source, (base) => {
+        const result = binding.preview_patch(patch, baseReader(base), base.size.toString(), options.offset, options.length);
+        base.unchanged();
+        return result;
+      });
+      withStagedOutput(options.destination, fd => writeExact(fd, 0, bytes));
+      break;
+    }
+    case "route":
+      console.log(JSON.stringify(routeFiles(binding, options), null, 2));
+      break;
   }
 }
 

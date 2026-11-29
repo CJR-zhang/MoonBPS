@@ -157,14 +157,12 @@ fn Rewrite::map(
 }
 
 ///|
-/// Compose A→B and B→C into A→C from patch ranges and published fingerprints.
-/// Keep the downstream metadata. Validate the real result when applying it to A.
-pub fn compose(
+fn compose_script(
   upstream : Patch,
   downstream : Patch,
-  options~ : ComposeOptions = ComposeOptions::default(),
-  limits~ : Limits = Limits::default(),
-) -> Bytes raise BpsError {
+  options : ComposeOptions,
+  limits : Limits,
+) -> Array[Action] raise BpsError {
   limits.check()
   options.check()
   let first = upstream.info()
@@ -193,11 +191,46 @@ pub fn compose(
       CopyTarget => rewrite.emit(TargetCopy(action.offset, action.length))
     }
   }
+  rewrite.actions
+}
+
+///|
+/// Compose A→B and B→C into A→C using patch ranges and published fingerprints.
+/// The downstream metadata describes the final image and is retained.
+pub fn compose(
+  upstream : Patch,
+  downstream : Patch,
+  options~ : ComposeOptions = ComposeOptions::default(),
+  limits~ : Limits = Limits::default(),
+) -> Bytes raise BpsError {
+  let script = compose_script(upstream, downstream, options, limits)
   encode(
-    first.source_signature(),
-    second.target_signature(),
-    rewrite.actions[:],
-    metadata=second.metadata,
+    upstream.info.source_signature(),
+    downstream.info.target_signature(),
+    script[:],
+    metadata=downstream.info.metadata,
     limits~,
+  )
+}
+
+///|
+/// Compose and emit a standard patch without buffering its serialized bytes.
+pub fn compose_to(
+  upstream : Patch,
+  downstream : Patch,
+  append : (BytesView) -> Result[Unit, String],
+  options~ : ComposeOptions = ComposeOptions::default(),
+  limits~ : Limits = Limits::default(),
+  block_bytes~ : Int32 = default_block_bytes,
+) -> Int32 raise BpsError {
+  let script = compose_script(upstream, downstream, options, limits)
+  encode_to(
+    upstream.info.source_signature(),
+    downstream.info.target_signature(),
+    script[:],
+    append,
+    metadata=downstream.info.metadata,
+    limits~,
+    block_bytes~,
   )
 }

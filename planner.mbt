@@ -268,3 +268,29 @@ pub fn create(
   let actions = plan(source, target, options~, limits~)
   encode(signature(source), signature(target), actions[:], metadata~, limits~)
 }
+
+///|
+/// Generate a patch into a bounded sink after choosing the typed actions.
+pub fn create_to(
+  source : BytesView,
+  target : BytesView,
+  append : (BytesView) -> Result[Unit, String],
+  metadata~ : BytesView = b""[:],
+  options~ : PlannerOptions = PlannerOptions::default(),
+  limits~ : Limits = Limits::default(),
+  block_bytes~ : Int32 = default_block_bytes,
+) -> Int32 raise BpsError {
+  guard metadata.length() <= limits.metadata_bytes else {
+    raise Limit("metadata byte budget exceeded")
+  }
+  let actions = plan(source, target, options~, limits~)
+  encode_to(
+    signature(source),
+    signature(target),
+    actions[:],
+    append,
+    metadata~,
+    limits~,
+    block_bytes~,
+  )
+}

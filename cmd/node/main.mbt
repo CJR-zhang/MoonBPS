@@ -41,8 +41,51 @@ fn crc_text(value : UInt32) -> String {
 }
 
 ///|
-fn patch_summary(info : @bps.PatchInfo, counts : @bps.ActionCounts) -> String {
+fn unsigned(value : String) -> UInt64 {
+  @string.parse_uint64(value[:]) catch {
+    _ => {
+      fail_host("host input is outside the UInt64 range")
+      0UL
+    }
+  }
+}
+
+///|
+fn parse_crc(value : String) -> UInt32 {
+  @string.parse_uint(value[:], base=16) catch {
+    _ => {
+      fail_host("host CRC-32 is outside the eight-digit hexadecimal range")
+      0U
+    }
+  }
+}
+
+///|
+fn range_source(
+  host : Host,
+  size : String,
+  read : (Host, String, Int32) -> Bytes,
+) -> @bps.Source {
+  {
+    size: unsigned(size),
+    read: (at, count) => Ok(read(host, at.to_string(), count)),
+  }
+}
+
+///|
+fn host_writer(host : Host) -> (BytesView) -> Result[Unit, String] {
+  bytes => {
+    host_append(host, bytes.to_owned())
+    Ok(())
+  }
+}
+
+///|
+fn patch_summary(patch : @bps.PatchStream) -> String {
+  let info = patch.info()
+  let counts = patch.counts()
   let report : Json = {
+    "patchBytes": patch.byte_size(),
     "sourceBytes": info.source_size.to_string(),
     "targetBytes": info.target_size.to_string(),
     "metadataBytes": info.metadata.length(),
@@ -60,27 +103,9 @@ fn patch_summary(info : @bps.PatchInfo, counts : @bps.ActionCounts) -> String {
 }
 
 ///|
-fn range_source(
-  host : Host,
-  size : String,
-  read : (Host, String, Int32) -> Bytes,
-) -> @bps.Source {
-  let size = @string.parse_uint64(size[:]) catch {
-    _ => {
-      fail_host("host input size is outside the UInt64 range")
-      0UL
-    }
-  }
-  { size, read: (at, count) => Ok(read(host, at.to_string(), count)), }
-}
-
-///|
 pub fn inspect_patch(host : Host, patch_size : String) -> String {
   let source = range_source(host, patch_size, host_read_patch)
-  try {
-    let patch = @bps.open_patch(source)
-    patch_summary(patch.info(), patch.counts())
-  } catch {
+  patch_summary(@bps.open_patch(source)) catch {
     error => {
       fail_host(error.message())
       ""
@@ -99,10 +124,7 @@ pub fn apply_patch(
   let source = range_source(host, source_size, host_read_source)
   let target : @bps.TargetStore = {
     read: (at, count) => Ok(host_read_target(host, at.to_string(), count)),
-    append: bytes => {
-      host_append(host, bytes.to_owned())
-      Ok(())
-    },
+    append: host_writer(host),
   }
   @bps.open_patch(patch_input, block_bytes~).apply_to(
     source,
@@ -114,8 +136,57 @@ pub fn apply_patch(
 }
 
 ///|
-pub fn make_patch(source : Bytes, target : Bytes, metadata : Bytes) -> Bytes {
-  @bps.create(source[:], target[:], metadata=metadata[:]) catch {
+pub fn write_created_patch(
+  source : Bytes,
+  target : Bytes,
+  metadata : Bytes,
+  host : Host,
+) -> Unit {
+  ignore(
+    @bps.create_to(
+      source[:],
+      target[:],
+      host_writer(host),
+      metadata=metadata[:],
+    ),
+  ) catch {
+    error => fail_host(error.message())
+  }
+}
+
+///|
+pub fn compose_patches(first : Bytes, second : Bytes, host : Host) -> Unit {
+  ignore(
+    @bps.compose_to(@bps.parse(first), @bps.parse(second), host_writer(host)),
+  ) catch {
+    error => fail_host(error.message())
+  }
+}
+
+///|
+pub fn source_checksum(host : Host, source_size : String) -> String {
+  let source = range_source(host, source_size, host_read_source)
+  crc_text(source.checksum()) catch {
+    error => {
+      fail_host(error.message())
+      ""
+    }
+  }
+}
+
+///|
+pub fn preview_patch(
+  data : Bytes,
+  host : Host,
+  source_size : String,
+  offset : String,
+  length : Int32,
+) -> Bytes {
+  let source = range_source(host, source_size, host_read_source)
+  try {
+    let view = @bps.open_view(@bps.parse(data), source)
+    view.read({ offset: unsigned(offset), length, })
+  } catch {
     error => {
       fail_host(error.message())
       b""

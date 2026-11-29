@@ -8,7 +8,15 @@ supported_targets = "js"
 options(
   link: {
     "js": {
-      "exports": [ "inspect_patch", "apply_patch", "make_patch" ],
+      "exports": [
+        "inspect_patch",
+        "apply_patch",
+        "write_created_patch",
+        "compose_patches",
+        "preview_patch",
+        "source_checksum",
+        "choose_route",
+      ],
       "format": "esm",
     },
   },

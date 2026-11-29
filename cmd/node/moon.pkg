@@ -1,0 +1,15 @@
+import {
+  "HYF-ai2006/moonbps" @bps,
+  "moonbitlang/core/string",
+}
+
+supported_targets = "js"
+
+options(
+  link: {
+    "js": {
+      "exports": [ "inspect_patch", "apply_patch", "make_patch" ],
+      "format": "esm",
+    },
+  },
+)

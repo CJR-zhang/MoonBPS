@@ -166,23 +166,28 @@ def multiversion(flips, directory):
     assert [Path(step["id"]).name for step in plan["steps"]] == ["ab.bps", "bc.bps"]
     expected_cost = sum((directory / name).stat().st_size for name in ("ab.bps", "bc.bps"))
     assert int(plan["totalBytes"]) == expected_cost < len(direct)
-    (directory / "b.bin").unlink()
-    run(CLI + ["compose", "ab.bps", "bc.bps", "combined.bps"], directory)
-    run([flips, "--apply", "--exact", "combined.bps", "a.bin", "via-flips.bin"], directory)
+    compose_only = directory / "patches-only"
+    compose_only.mkdir()
+    for name in ("ab.bps", "bc.bps"):
+        (directory / name).replace(compose_only / name)
+    run(CLI + ["compose", "ab.bps", "bc.bps", "combined.bps"], compose_only)
+    assert sorted(file.name for file in compose_only.iterdir()) == ["ab.bps", "bc.bps", "combined.bps"]
+    combined = compose_only / "combined.bps"
+    run([flips, "--apply", "--exact", combined, "a.bin", "via-flips.bin"], directory)
     verify_file(directory / "via-flips.bin", target)
-    assert not (directory / "b.bin").exists()
-    run(CLI + ["apply", "combined.bps", "a.bin", "via-moon.bin", "--block-size", "222"], directory)
+    run(CLI + ["apply", combined, "a.bin", "via-moon.bin", "--block-size", "222"], directory)
     verify_file(directory / "via-moon.bin", target)
     for start, length in [(0, 144), (40701, 551), (len(target)-122, 122), (len(target), 0)]:
         out = f"window-{start}.bin"
-        run(CLI + ["preview", "combined.bps", "a.bin", str(start), str(length), out], directory)
+        run(CLI + ["preview", combined, "a.bin", str(start), str(length), out], directory)
         verify_file(directory / out, target[start:start + length])
-    run(CLI + ["compose", "bc.bps", "ab.bps", "wrong.bps"], directory, "incompatible patches")
-    assert not (directory / "wrong.bps").exists()
-    run(CLI + ["route", "a.bin", str(len(target)), "cafebabe", "ab.bps", "bc.bps"], directory,
+    run(CLI + ["compose", "bc.bps", "ab.bps", "wrong.bps"], compose_only, "incompatible patches")
+    assert not (compose_only / "wrong.bps").exists()
+    run(CLI + ["route", "a.bin", str(len(target)), "cafebabe", compose_only / "ab.bps", compose_only / "bc.bps"], directory,
         "no BPS1 update route")
     return {"routeBytes": expected_cost, "directLiteralBytes": len(direct), "combinedBytes":
-            (directory / "combined.bps").stat().st_size, "targetSHA256": sha(target), "previewWindows": 4}
+            combined.stat().st_size, "composeInputs": 2, "targetBytes": len(target),
+            "targetSHA256": sha(target), "previewWindows": 4}
 
 
 def literal_file(directory):
@@ -226,6 +231,38 @@ def reject_and_preserve(directory):
     verify_file(directory / "source.bin", old)
     assert not list(directory.glob(".moonbps-*"))
     return [*invalid, "wrong-source", "preexisting-destination", "in-place-destination"]
+
+
+def staging_cleanup_failure(directory):
+    (directory / "source.bin").write_bytes(b"old")
+    patch = patch_bytes(b"old", b"new", b"", command(1, 3) + b"new")
+    (directory / "good.bps").write_bytes(patch)
+    (directory / "bad.bps").write_bytes(patch[:-1] + bytes([patch[-1] ^ 1]))
+    shim = directory / "cleanup-failure.mjs"
+    shim.write_text(
+        'import fs from "node:fs";\n'
+        'import path from "node:path";\n'
+        'import { syncBuiltinESMExports } from "node:module";\n'
+        'const rmdir = fs.rmdirSync;\n'
+        'fs.rmdirSync = (filename, ...args) => {\n'
+        '  if (path.basename(filename).startsWith(".moonbps-")) {\n'
+        '    throw Object.assign(new Error("injected cleanup failure"), { code: "EBUSY" });\n'
+        '  }\n'
+        '  return rmdir(filename, ...args);\n'
+        '};\n'
+        'syncBuiltinESMExports();\n',
+        encoding="utf-8",
+    )
+    command_line = [CLI[0], "--import", shim.as_uri(), *CLI[1:]]
+    run(command_line + ["apply", "good.bps", "source.bin", "published.bin"], directory)
+    verify_file(directory / "published.bin", b"new")
+    run(command_line + ["apply", "bad.bps", "source.bin", "missing.bin"], directory, "patch CRC-32 mismatch")
+    assert not (directory / "missing.bin").exists()
+    leftovers = sorted(directory.glob(".moonbps-*"))
+    assert len(leftovers) == 2
+    for staged_directory in leftovers:
+        staged_directory.rmdir()
+    return {"publishedOutputPreserved": True, "originalFailurePreserved": True}
 
 
 def simultaneous_publish(directory):
@@ -286,6 +323,7 @@ def main():
         ("rejected", reject_and_preserve),
         ("emptyImages", empty_images),
         ("simultaneousPublication", simultaneous_publish),
+        ("stagingCleanupFailure", staging_cleanup_failure),
     ]:
         case = work / name
         case.mkdir()

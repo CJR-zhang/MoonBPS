@@ -98,6 +98,16 @@ function writeExact(fd, offset, bytes) {
   }
 }
 
+function cleanup(action, description, ignoreMissing = false) {
+  try {
+    action();
+  } catch (error) {
+    if (!ignoreMissing || error.code !== "ENOENT") {
+      console.error("moonbps: warning: " + description + ": " + error.message);
+    }
+  }
+}
+
 function withInput(filename, consume) {
   const flags = fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0);
   const fd = fs.openSync(filename, flags);
@@ -115,7 +125,7 @@ function withInput(filename, consume) {
     }
     return consume({ fd, size: initial.size, unchanged });
   } finally {
-    fs.closeSync(fd);
+    cleanup(() => fs.closeSync(fd), "close input " + filename);
   }
 }
 
@@ -139,24 +149,17 @@ function withStagedOutput(filename, build) {
     fd = fs.openSync(staged, "wx+");
     build(fd);
     fs.fsyncSync(fd);
-    fs.closeSync(fd);
+    const finished = fd;
     fd = undefined;
-    // Link a finished file into place. This does not replace existing paths.
+    fs.closeSync(finished);
+    // Linking the finished file is the publication point.
     fs.linkSync(staged, destination);
   } finally {
-    try {
-      if (fd !== undefined) {
-        fs.closeSync(fd);
-      }
-    } finally {
-      try {
-        if (fs.existsSync(staged)) {
-          fs.unlinkSync(staged);
-        }
-      } finally {
-        fs.rmdirSync(tempDir);
-      }
+    if (fd !== undefined) {
+      cleanup(() => fs.closeSync(fd), "close staged output " + staged);
     }
+    cleanup(() => fs.unlinkSync(staged), "remove staged file " + staged, true);
+    cleanup(() => fs.rmdirSync(tempDir), "remove staging directory " + tempDir, true);
   }
 }
 

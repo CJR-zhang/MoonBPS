@@ -91,6 +91,8 @@
     "routeBytes": 89,
     "directLiteralBytes": 120566,
     "combinedBytes": 65,
+    "composeInputs": 2,
+    "targetBytes": 120536,
     "targetSHA256": "d9ff568e032f64f9661d610425883b27009671cc4d376631ba90a7df98f0650a",
     "previewWindows": 4
   },
@@ -114,5 +116,9 @@
   "simultaneousPublication": {
     "successes": 1,
     "refusedDuplicates": 1
+  },
+  "stagingCleanupFailure": {
+    "publishedOutputPreserved": true,
+    "originalFailurePreserved": true
   }
 }

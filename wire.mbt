@@ -73,31 +73,59 @@ fn Reader::skip(self : Reader, length : Int32) -> Int32 raise BpsError {
 }
 
 ///|
-fn Reader::number(self : Reader) -> UInt64 raise BpsError {
+/// Read the low flag bits separately, allowing a 64-bit magnitude even for
+/// tags that carry two opcode bits. Scan to the terminator on width overflow.
+fn Reader::split_number(
+  self : Reader,
+  flag_bits : Int32,
+) -> (UInt64, UInt64) raise BpsError {
   let start = self.pos
-  let mut sum = 0UL
-  let mut scale = 1UL
+  guard start < self.limit else {
+    raise Invalid(start, "unterminated variable-length integer")
+  }
+  let first = (self.byte_at)(start).to_uint64()
+  self.pos += 1
+  let flags = first & ((1UL << flag_bits) - 1UL)
+  let mut sum = (first & 127UL) >> flag_bits
+  if first >= 128UL {
+    return (sum, flags)
+  }
+  let mut scale = 128UL >> flag_bits
+  sum += scale
+  let mut overflow = false
   while self.pos < self.limit {
     let byte = (self.byte_at)(self.pos).to_uint64()
     self.pos += 1
     let digit = byte & 127UL
-    guard digit <= (max_u64 - sum) / scale else {
-      raise Invalid(start, "variable-length integer overflow")
+    if !overflow {
+      if digit > (max_u64 - sum) / scale {
+        overflow = true
+      } else {
+        sum += digit * scale
+      }
     }
-    sum += digit * scale
     if byte >= 128UL {
-      return sum
+      guard !overflow else {
+        raise Limit("variable-length integer exceeds UInt64 at byte \{start}")
+      }
+      return (sum, flags)
     }
-    guard scale <= max_u64 >> 7 else {
-      raise Invalid(start, "variable-length integer overflow")
+    if !overflow {
+      if scale > (max_u64 - sum) >> 7 {
+        overflow = true
+      } else {
+        scale = scale << 7
+        sum += scale
+      }
     }
-    scale = scale << 7
-    guard scale <= max_u64 - sum else {
-      raise Invalid(start, "variable-length integer overflow")
-    }
-    sum += scale
   }
   raise Invalid(start, "unterminated variable-length integer")
+}
+
+///|
+fn Reader::number(self : Reader) -> UInt64 raise BpsError {
+  let (value, _) = self.split_number(0)
+  value
 }
 
 ///|
@@ -122,13 +150,40 @@ fn write_number(out : @buffer.Buffer, value : UInt64) -> Unit {
 }
 
 ///|
+fn split_number_size(magnitude : UInt64, flag_bits : Int32) -> Int32 {
+  let rest = magnitude >> (7 - flag_bits)
+  if rest == 0UL {
+    1
+  } else {
+    1 + number_size(rest - 1UL)
+  }
+}
+
+///|
+fn write_split_number(
+  out : @buffer.Buffer,
+  magnitude : UInt64,
+  flags : UInt64,
+  flag_bits : Int32,
+) -> Unit {
+  let rest = magnitude >> (7 - flag_bits)
+  let low = ((magnitude << flag_bits) & 127UL) | flags
+  if rest == 0UL {
+    out.write_byte((low | 128UL).to_byte())
+  } else {
+    out.write_byte(low.to_byte())
+    write_number(out, rest - 1UL)
+  }
+}
+
+///|
 fn decode_offset(
   cursor : UInt64,
-  code : UInt64,
+  magnitude : UInt64,
+  sign : UInt64,
   at : Int32,
 ) -> UInt64 raise BpsError {
-  let magnitude = code >> 1
-  if (code & 1UL) == 1UL {
+  if sign == 1UL {
     guard magnitude <= cursor else {
       raise Invalid(at, "relative offset precedes the input")
     }
@@ -142,15 +197,10 @@ fn decode_offset(
 }
 
 ///|
-fn encode_offset(cursor : UInt64, offset : UInt64) -> UInt64? {
-  let magnitude = if offset < cursor {
+fn offset_distance(cursor : UInt64, offset : UInt64) -> UInt64 {
+  if offset < cursor {
     cursor - offset
   } else {
     offset - cursor
-  }
-  if magnitude > max_u64 >> 1 {
-    None
-  } else {
-    Some((magnitude << 1) | (if offset < cursor { 1UL } else { 0UL }))
   }
 }

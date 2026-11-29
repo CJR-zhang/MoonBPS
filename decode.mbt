@@ -185,12 +185,12 @@ fn Decoder::next(self : Decoder) -> WireAction? raise BpsError {
   guard self.count < self.maximum_actions else {
     raise Limit("action budget exceeded")
   }
-  let tag = reader.number()
-  let length = (tag >> 2) + 1UL
-  guard length <= self.layout.target_size - self.position else {
+  let (length_code, opcode) = reader.split_number(2)
+  guard length_code < self.layout.target_size - self.position else {
     raise Invalid(at, "action exceeds the declared target size")
   }
-  let action = match tag & 3UL {
+  let length = length_code + 1UL
+  let action = match opcode {
     0UL => {
       check_source_range(self.layout.source_size, self.position, length, at)
       { opcode: ReadSource, offset: self.position, length, }
@@ -203,13 +203,15 @@ fn Decoder::next(self : Decoder) -> WireAction? raise BpsError {
       { opcode: ReadLiteral, offset: start.to_uint64(), length, }
     }
     2UL => {
-      let offset = decode_offset(self.source_cursor, reader.number(), at)
+      let (magnitude, sign) = reader.split_number(1)
+      let offset = decode_offset(self.source_cursor, magnitude, sign, at)
       check_source_range(self.layout.source_size, offset, length, at)
       self.source_cursor = offset + length
       { opcode: CopySource, offset, length, }
     }
     _ => {
-      let offset = decode_offset(self.target_cursor, reader.number(), at)
+      let (magnitude, sign) = reader.split_number(1)
+      let offset = decode_offset(self.target_cursor, magnitude, sign, at)
       check_target_history(self.position, offset, at)
       self.target_cursor = offset + length
       { opcode: CopyTarget, offset, length, }

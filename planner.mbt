@@ -65,14 +65,12 @@ fn consider(
   best : Pick?,
   action : Action,
   length : Int32,
-  opcode : UInt64,
   extra : Int32,
 ) -> Pick? {
   if length == 0 {
     return best
   }
-  let command = ((length - 1).to_uint64() << 2) | opcode
-  let gain = length - number_size(command) - extra
+  let gain = length - split_number_size((length - 1).to_uint64(), 2) - extra
   if gain <= 0 || (best is Some(prior) && prior.gain >= gain) {
     best
   } else {
@@ -102,14 +100,12 @@ fn indexed_matches(
       continue
     }
     let offset = at.to_uint64()
-    // Actual indexes are Int-sized, so either cursor direction fits the tag.
-    let delta_width = number_size(encode_offset(cursor, offset).unwrap())
+    let delta_width = split_number_size(offset_distance(cursor, offset), 1)
     if is_target {
       best = consider(
         best,
         TargetCopy(offset, length.to_uint64()),
         length,
-        3UL,
         delta_width,
       )
     } else {
@@ -117,7 +113,6 @@ fn indexed_matches(
         best,
         SourceCopy(offset, length.to_uint64()),
         length,
-        2UL,
         delta_width,
       )
     }
@@ -131,16 +126,14 @@ fn wire_action_size(
   source_cursor : UInt64,
   target_cursor : UInt64,
 ) -> Int32 {
-  let length_tag = (action_length(action) - 1UL) << 2
+  let prefix = split_number_size(action_length(action) - 1UL, 2)
   match action {
-    SourceRead(_) => number_size(length_tag)
-    TargetRead(literal) => number_size(length_tag | 1UL) + literal.length()
+    SourceRead(_) => prefix
+    TargetRead(literal) => prefix + literal.length()
     SourceCopy(at, _) =>
-      number_size(length_tag | 2UL) +
-      number_size(encode_offset(source_cursor, at).unwrap())
+      prefix + split_number_size(offset_distance(source_cursor, at), 1)
     TargetCopy(at, _) =>
-      number_size(length_tag | 3UL) +
-      number_size(encode_offset(target_cursor, at).unwrap())
+      prefix + split_number_size(offset_distance(target_cursor, at), 1)
   }
 }
 
@@ -208,7 +201,7 @@ pub fn plan(
     let mut best = None
     if position < source.length() {
       let length = common_prefix(source, position, target, position)
-      best = consider(best, SourceRead(length.to_uint64()), length, 0UL, 0)
+      best = consider(best, SourceRead(length.to_uint64()), length, 0)
     }
     if position <= target.length() - 4 {
       best = indexed_matches(

@@ -2,7 +2,7 @@
 pub(all) struct ImageSignature {
   size : UInt64
   crc : UInt32
-}
+} derive(Eq)
 
 ///|
 pub fn signature(bytes : BytesView) -> ImageSignature {
@@ -10,50 +10,118 @@ pub fn signature(bytes : BytesView) -> ImageSignature {
 }
 
 ///|
-fn ensure_space(
-  out : @buffer.Buffer,
-  capacity : Int32,
-  count : Int32,
-) -> Unit raise BpsError {
-  guard count <= capacity - out.length() else {
+priv struct EncodeCursor {
+  source_size : UInt64
+  target_size : UInt64
+  mut position : UInt64
+  mut source_offset : UInt64
+  mut target_offset : UInt64
+}
+
+///|
+fn EncodeCursor::new(
+  source_size : UInt64,
+  target_size : UInt64,
+) -> EncodeCursor {
+  {
+    source_size,
+    target_size,
+    position: 0UL,
+    source_offset: 0UL,
+    target_offset: 0UL,
+  }
+}
+
+///|
+priv struct EncodedAction {
+  length_code : UInt64
+  opcode : UInt64
+  offset : (UInt64, UInt64)?
+  literal : BytesView
+}
+
+///|
+fn delta_fields(cursor : UInt64, offset : UInt64) -> (UInt64, UInt64) {
+  (offset_distance(cursor, offset), if offset < cursor { 1UL } else { 0UL })
+}
+
+///|
+fn EncodeCursor::next(
+  self : EncodeCursor,
+  action : Action,
+  at : Int32,
+) -> EncodedAction raise BpsError {
+  let length = action_length(action)
+  guard length > 0UL && length <= self.target_size - self.position else {
+    raise Invalid(at, "action length is outside the declared target size")
+  }
+  let mut offset = None
+  let mut literal = b""[:]
+  let opcode = match action {
+    SourceRead(_) => {
+      check_source_range(self.source_size, self.position, length, at)
+      0UL
+    }
+    TargetRead(bytes) => {
+      literal = bytes
+      1UL
+    }
+    SourceCopy(at_source, _) => {
+      check_source_range(self.source_size, at_source, length, at)
+      offset = Some(delta_fields(self.source_offset, at_source))
+      self.source_offset = at_source + length
+      2UL
+    }
+    TargetCopy(at_target, _) => {
+      check_target_history(self.position, at_target, at)
+      offset = Some(delta_fields(self.target_offset, at_target))
+      self.target_offset = at_target + length
+      3UL
+    }
+  }
+  self.position += length
+  { length_code: length - 1UL, opcode, offset, literal, }
+}
+
+///|
+fn EncodedAction::prefix_size(self : EncodedAction) -> Int32 {
+  split_number_size(self.length_code, 2) +
+  (match self.offset {
+    Some((delta, _)) => split_number_size(delta, 1)
+    None => 0
+  })
+}
+
+///|
+fn EncodedAction::prefix(self : EncodedAction, out : @buffer.Buffer) -> Unit {
+  write_split_number(out, self.length_code, self.opcode, 2)
+  if self.offset is Some((delta, flag)) {
+    write_split_number(out, delta, flag, 1)
+  }
+}
+
+///|
+fn size_add(
+  size : Int32,
+  increment : Int32,
+  limit : Int32,
+) -> Int32 raise BpsError {
+  guard increment <= limit - size else {
     raise Limit("patch byte budget exceeded")
   }
+  size + increment
 }
 
 ///|
-fn wire_tag(
-  length : UInt64,
-  opcode : UInt64,
-  at : Int32,
-) -> UInt64 raise BpsError {
-  guard length != 0UL && length - 1UL <= max_u64 >> 2 else {
-    raise Invalid(at, "action length is outside the BPS1 wire range")
-  }
-  ((length - 1UL) << 2) | opcode
-}
-
-///|
-fn checked_delta(
-  cursor : UInt64,
-  offset : UInt64,
-  at : Int32,
-) -> UInt64 raise BpsError {
-  match encode_offset(cursor, offset) {
-    Some(code) => code
-    None => raise Invalid(at, "relative offset is outside the BPS1 wire range")
-  }
-}
-
-///|
-/// Encode a typed script and caller-supplied image signatures. Check that the
-/// script fits the declared sizes before writing each action.
-pub fn encode(
+/// Check the script and measure its final wire size without copying metadata
+/// or literals. The supplied CRCs describe the source and target images.
+pub fn encoded_size(
   source : ImageSignature,
   target : ImageSignature,
   actions : ArrayView[Action],
   metadata~ : BytesView = b""[:],
   limits~ : Limits = Limits::default(),
-) -> Bytes raise BpsError {
+) -> Int32 raise BpsError {
   limits.check()
   guard source.size <= limits.source_bytes else {
     raise Limit("source byte budget exceeded")
@@ -67,75 +135,122 @@ pub fn encode(
   guard actions.length() <= limits.actions else {
     raise Limit("action budget exceeded")
   }
-  let metadata_size = metadata.length().to_uint64()
-  let capacity = limits.patch_bytes - 12
-  let out = @buffer.Buffer::Buffer()
-  ensure_space(
-    out,
-    capacity,
-    4 +
+  let header = 4 +
     number_size(source.size) +
     number_size(target.size) +
-    number_size(metadata_size),
-  )
-  out.write_bytes(b"BPS1"[:])
-  write_number(out, source.size)
-  write_number(out, target.size)
-  write_number(out, metadata_size)
-  ensure_space(out, capacity, metadata.length())
-  out.write_bytes(metadata)
-  let mut position = 0UL
-  let mut source_cursor = 0UL
-  let mut target_cursor = 0UL
+    number_size(metadata.length().to_uint64())
+  let mut size = size_add(12, header, limits.patch_bytes)
+  size = size_add(size, metadata.length(), limits.patch_bytes)
+  let cursor = EncodeCursor::new(source.size, target.size)
   for action in actions {
-    let at = out.length()
-    let length = action_length(action)
-    guard length <= target.size - position else {
-      raise Invalid(at, "action exceeds the declared target size")
-    }
-    match action {
-      SourceRead(_) => {
-        check_source_range(source.size, position, length, at)
-        let tag = wire_tag(length, 0UL, at)
-        ensure_space(out, capacity, number_size(tag))
-        write_number(out, tag)
-      }
-      TargetRead(literal) => {
-        let tag = wire_tag(length, 1UL, at)
-        let tag_size = number_size(tag)
-        ensure_space(out, capacity, tag_size)
-        ensure_space(out, capacity - tag_size, literal.length())
-        write_number(out, tag)
-        out.write_bytes(literal)
-      }
-      SourceCopy(offset, _) => {
-        check_source_range(source.size, offset, length, at)
-        let tag = wire_tag(length, 2UL, at)
-        let delta = checked_delta(source_cursor, offset, at)
-        ensure_space(out, capacity, number_size(tag) + number_size(delta))
-        write_number(out, tag)
-        write_number(out, delta)
-        source_cursor = offset + length
-      }
-      TargetCopy(offset, _) => {
-        check_target_history(position, offset, at)
-        let tag = wire_tag(length, 3UL, at)
-        let delta = checked_delta(target_cursor, offset, at)
-        ensure_space(out, capacity, number_size(tag) + number_size(delta))
-        write_number(out, tag)
-        write_number(out, delta)
-        target_cursor = offset + length
-      }
-    }
-    position += length
+    let entry = cursor.next(action, size - 12)
+    size = size_add(size, entry.prefix_size(), limits.patch_bytes)
+    size = size_add(size, entry.literal.length(), limits.patch_bytes)
   }
-  guard position == target.size else {
-    raise Invalid(out.length(), "actions do not fill the declared target size")
+  guard cursor.position == target.size else {
+    raise Invalid(size - 12, "actions do not fill the declared target size")
   }
-  push_u32_le(out, source.crc)
-  push_u32_le(out, target.crc)
-  push_u32_le(out, crc32(out.to_bytes()[:]))
-  out.to_bytes()
+  size
+}
+
+///|
+priv struct PatchWriter {
+  append : (BytesView) -> Result[Unit, String]
+  block_bytes : Int32
+  mut digest : Crc32
+}
+
+///|
+fn PatchWriter::write(
+  self : PatchWriter,
+  data : BytesView,
+  hash : Bool,
+) -> Unit raise BpsError {
+  let mut done = 0
+  while done < data.length() {
+    let count = block_length(
+      (data.length() - done).to_uint64(),
+      self.block_bytes,
+    )
+    let page = data[done:done + count]
+    match (self.append)(page) {
+      Ok(_) => ()
+      Err(detail) => raise Io("patch write: \{detail}")
+    }
+    if hash {
+      self.digest = self.digest.update(page)
+    }
+    done += count
+  }
+}
+
+///|
+/// Validate before the first write. Keep actions stable while writing into
+/// an unpublished sink, then publish the resulting bytes after success.
+pub fn encode_to(
+  source : ImageSignature,
+  target : ImageSignature,
+  actions : ArrayView[Action],
+  append : (BytesView) -> Result[Unit, String],
+  metadata~ : BytesView = b""[:],
+  limits~ : Limits = Limits::default(),
+  block_bytes~ : Int32 = default_block_bytes,
+) -> Int32 raise BpsError {
+  check_block_size(block_bytes)
+  let size = encoded_size(source, target, actions, metadata~, limits~)
+  let writer : PatchWriter = { append, block_bytes, digest: Crc32::new(), }
+  let scratch = @buffer.Buffer::Buffer(size_hint=34)
+  scratch.write_bytes(b"BPS1"[:])
+  write_number(scratch, source.size)
+  write_number(scratch, target.size)
+  write_number(scratch, metadata.length().to_uint64())
+  let header = scratch.to_bytes()
+  writer.write(header[:], true)
+  writer.write(metadata, true)
+  let cursor = EncodeCursor::new(source.size, target.size)
+  let mut at = header.length() + metadata.length()
+  for action in actions {
+    let entry = cursor.next(action, at)
+    scratch.reset()
+    entry.prefix(scratch)
+    let prefix = scratch.to_bytes()
+    writer.write(prefix[:], true)
+    writer.write(entry.literal, true)
+    at += prefix.length() + entry.literal.length()
+  }
+  scratch.reset()
+  push_u32_le(scratch, source.crc)
+  push_u32_le(scratch, target.crc)
+  writer.write(scratch.to_bytes()[:], true)
+  scratch.reset()
+  push_u32_le(scratch, writer.digest.value())
+  writer.write(scratch.to_bytes()[:], false)
+  size
+}
+
+///|
+pub fn encode(
+  source : ImageSignature,
+  target : ImageSignature,
+  actions : ArrayView[Action],
+  metadata~ : BytesView = b""[:],
+  limits~ : Limits = Limits::default(),
+) -> Bytes raise BpsError {
+  let output = @buffer.Buffer::Buffer()
+  ignore(
+    encode_to(
+      source,
+      target,
+      actions,
+      bytes => {
+        output.write_bytes(bytes)
+        Ok(())
+      },
+      metadata~,
+      limits~,
+    ),
+  )
+  output.to_bytes()
 }
 
 ///|

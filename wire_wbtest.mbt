@@ -44,19 +44,23 @@ test "unterminated and overflowing variable integers" {
     e => Err(e)
   }
   assert_true(short_error is Err(Invalid(0, _)))
-  assert_true(overflow_error is Err(Invalid(0, _)))
+  assert_true(overflow_error is Err(Limit(_)))
 }
 
 ///|
 test "signed BPS relative cursor" {
-  assert_eq(decode_offset(99UL, 9UL, 0), 95UL)
-  assert_eq(decode_offset(0UL, 1UL, 0), 0UL)
-  assert_eq(encode_offset(99UL, 95UL), Some(9UL))
-  assert_eq(encode_offset(99UL, 120UL), Some(42UL))
-  let before_start : Result[UInt64, BpsError] = Ok(decode_offset(0UL, 3UL, 5)) catch {
+  assert_eq(decode_offset(99UL, 4UL, 1UL, 0), 95UL)
+  assert_eq(decode_offset(0UL, 0UL, 1UL, 0), 0UL)
+  assert_eq(offset_distance(99UL, 95UL), 4UL)
+  assert_eq(offset_distance(99UL, 120UL), 21UL)
+  let before_start : Result[UInt64, BpsError] = Ok(
+    decode_offset(0UL, 1UL, 1UL, 5),
+  ) catch {
     e => Err(e)
   }
-  let after_end : Result[UInt64, BpsError] = Ok(decode_offset(max_u64, 2UL, 7)) catch {
+  let after_end : Result[UInt64, BpsError] = Ok(
+    decode_offset(max_u64, 1UL, 0UL, 7),
+  ) catch {
     e => Err(e)
   }
   assert_true(before_start is Err(Invalid(5, _)))

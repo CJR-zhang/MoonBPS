@@ -105,6 +105,9 @@ def cross_apply(flips, directory, old, new):
     assert report_moon["metadataBytes"] == len(metadata)
     run([flips, "--apply", "--exact", "moon.bps", "source.bin", "via-flips.bin"], directory)
     verify_file(directory / "via-flips.bin", new)
+    run(CLI + ["create-linear", "source.bin", "target.bin", "linear.bps"], directory)
+    run([flips, "--apply", "--exact", "linear.bps", "source.bin", "via-flips-linear.bin"], directory)
+    verify_file(directory / "via-flips-linear.bin", new)
 
     return {
         "sourceBytes": len(old),
@@ -112,6 +115,7 @@ def cross_apply(flips, directory, old, new):
         "targetSHA256": sha(new),
         "flipsPatchBytes": (directory / "flips.bps").stat().st_size,
         "moonPatchBytes": (directory / "moon.bps").stat().st_size,
+        "linearPatchBytes": (directory / "linear.bps").stat().st_size,
         "flipsActions": report_flips["actions"],
         "moonActions": report_moon["actions"],
     }

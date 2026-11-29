@@ -24,6 +24,8 @@ jobs:
         run: |
           moon fmt --check
           moon check --target all --deny-warn
+      - name: Build Wasm release
+        run: moon build --target wasm --release --deny-warn
       - name: Run test suites
         run: |
           moon test --target wasm --deny-warn
@@ -31,6 +33,8 @@ jobs:
           moon test --target js --deny-warn
           moon test --target native --deny-warn
           moon run cmd/demo --target wasm --deny-warn
+      - name: Consume the packaged library from a separate Wasm module
+        run: python3 tools/package_smoke.py
 
   interop:
     runs-on: windows-latest

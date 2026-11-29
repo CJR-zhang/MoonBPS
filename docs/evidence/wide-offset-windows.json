@@ -1,0 +1,10 @@
+{
+  "sourceBytes": 4294979675,
+  "sourceCopyOffset": 4294979641,
+  "targetBytes": 34,
+  "patchBytes": 30,
+  "sourceCRC32": "0xfed34f12",
+  "targetSHA256": "f3dd5f12a118e1898460eea61bdd8f34078657a161fe58ae33ffb410602d3704",
+  "applyBlockBytes": 1048576,
+  "applySeconds": 13.38
+}

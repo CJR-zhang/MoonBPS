@@ -47,12 +47,12 @@ priv struct Rewrite {
 
 ///|
 fn Rewrite::new(
-  patch : Patch,
+  upstream : PatchIndex,
   options : ComposeOptions,
   maximum_actions : Int32,
 ) -> Rewrite {
   {
-    upstream: PatchIndex::new(patch),
+    upstream,
     options,
     maximum_actions,
     actions: [],
@@ -184,7 +184,7 @@ pub fn compose(
   guard second.metadata.length() <= limits.metadata_bytes else {
     raise Limit("metadata byte budget exceeded")
   }
-  let rewrite = Rewrite::new(upstream, options, limits.actions)
+  let rewrite = Rewrite::new(PatchIndex::new(upstream), options, limits.actions)
   for action in downstream.actions {
     rewrite.step()
     match action.opcode {

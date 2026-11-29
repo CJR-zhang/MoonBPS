@@ -162,8 +162,12 @@ pub fn PatchStream::apply_to(
     transfer,
   )
   let decoder = Decoder::new(reader, self.layout, self.count)
-  run_replay(self.info, source, target, transfer, () => decoder.next(), (
-    at,
-    count,
-  ) => read_exact(self.patch.read, "patch literal", at, count)[:])
+  run_replay(
+    self.info,
+    source,
+    target,
+    transfer,
+    () => decoder.next().map(action => action.replay()),
+    (at, count) => read_exact(self.patch.read, "patch literal", at, count)[:],
+  )
 }

@@ -55,7 +55,7 @@ fn push_u32_le(out : @buffer.Buffer, value : UInt32) -> Unit {
 }
 
 ///|
-struct Reader {
+priv struct Reader {
   data : BytesView
   mut pos : Int32
 }

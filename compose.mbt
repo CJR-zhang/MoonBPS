@@ -162,7 +162,7 @@ fn compose_script(
   downstream : Patch,
   options : ComposeOptions,
   limits : Limits,
-) -> Array[Action] raise BpsError {
+) -> (Array[Action], Int32) raise BpsError {
   limits.check()
   options.check()
   let first = upstream.info()
@@ -191,7 +191,25 @@ fn compose_script(
       CopyTarget => rewrite.emit(TargetCopy(action.offset, action.length))
     }
   }
-  rewrite.actions
+  (rewrite.actions, rewrite.steps)
+}
+
+///|
+fn compose_counted(
+  upstream : Patch,
+  downstream : Patch,
+  options : ComposeOptions,
+  limits : Limits,
+) -> (Bytes, Int32) raise BpsError {
+  let (script, steps) = compose_script(upstream, downstream, options, limits)
+  let encoded = encode(
+    upstream.info.source_signature(),
+    downstream.info.target_signature(),
+    script[:],
+    metadata=downstream.info.metadata,
+    limits~,
+  )
+  (encoded, steps)
 }
 
 ///|
@@ -203,14 +221,8 @@ pub fn compose(
   options~ : ComposeOptions = ComposeOptions::default(),
   limits~ : Limits = Limits::default(),
 ) -> Bytes raise BpsError {
-  let script = compose_script(upstream, downstream, options, limits)
-  encode(
-    upstream.info.source_signature(),
-    downstream.info.target_signature(),
-    script[:],
-    metadata=downstream.info.metadata,
-    limits~,
-  )
+  let (encoded, _) = compose_counted(upstream, downstream, options, limits)
+  encoded
 }
 
 ///|
@@ -223,7 +235,7 @@ pub fn compose_to(
   limits~ : Limits = Limits::default(),
   block_bytes~ : Int32 = default_block_bytes,
 ) -> Int32 raise BpsError {
-  let script = compose_script(upstream, downstream, options, limits)
+  let (script, _) = compose_script(upstream, downstream, options, limits)
   encode_to(
     upstream.info.source_signature(),
     downstream.info.target_signature(),
@@ -233,4 +245,78 @@ pub fn compose_to(
     limits~,
     block_bytes~,
   )
+}
+
+///|
+fn compose_chain_prefix(
+  patch_count : Int32,
+  read_patch : (Int32) -> Patch raise BpsError,
+  options : ComposeOptions,
+  limits : Limits,
+) -> (Patch, Patch, ComposeOptions) raise BpsError {
+  limits.check()
+  options.check()
+  guard patch_count >= 2 else {
+    raise Incompatible("patch composition requires at least two patches")
+  }
+  guard patch_count - 1 <= options.max_steps else {
+    raise Limit("patch composition step budget exceeded")
+  }
+  let mut upstream = read_patch(0)
+  let mut remaining = options.max_steps
+  for index in 1..<(patch_count - 1) {
+    guard remaining > 0 else {
+      raise Limit("patch composition step budget exceeded")
+    }
+    let downstream = read_patch(index)
+    let (encoded, steps) = compose_counted(
+      upstream,
+      downstream,
+      { ..options, max_steps: remaining, },
+      limits,
+    )
+    remaining -= if steps == 0 { 1 } else { steps }
+    upstream = parse(encoded, limits~)
+  }
+  guard remaining > 0 else {
+    raise Limit("patch composition step budget exceeded")
+  }
+  (upstream, read_patch(patch_count - 1), { ..options, max_steps: remaining, })
+}
+
+///|
+/// Compose an ordered chain of at least two patches and retain the last metadata.
+/// Generated intermediate patches share the limits and chain-wide step budget.
+pub fn compose_chain(
+  patches : ArrayView[Patch],
+  options~ : ComposeOptions = ComposeOptions::default(),
+  limits~ : Limits = Limits::default(),
+) -> Bytes raise BpsError {
+  let (upstream, downstream, options) = compose_chain_prefix(
+    patches.length(),
+    index => patches[index],
+    options,
+    limits,
+  )
+  compose(upstream, downstream, options~, limits~)
+}
+
+///|
+/// Read patches successively by zero-based index and stream the final patch.
+/// The callback supplies validated patches. Adjacent sizes and CRC fields are
+/// checked as the chain is folded. All folds are checked before the first
+/// append. Apply the result against the actual source to verify its output CRC.
+pub fn compose_chain_to(
+  patch_count : Int32,
+  read_patch : (Int32) -> Patch raise BpsError,
+  append : (BytesView) -> Result[Unit, String],
+  options~ : ComposeOptions = ComposeOptions::default(),
+  limits~ : Limits = Limits::default(),
+  block_bytes~ : Int32 = default_block_bytes,
+) -> Int32 raise BpsError {
+  check_block_size(block_bytes)
+  let (upstream, downstream, options) = compose_chain_prefix(
+    patch_count, read_patch, options, limits,
+  )
+  compose_to(upstream, downstream, append, options~, limits~, block_bytes~)
 }

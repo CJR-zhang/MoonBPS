@@ -8,6 +8,10 @@ pub fn apply_to(Patch, Source, TargetStore, block_bytes? : Int32) -> Unit raise 
 
 pub fn compose(Patch, Patch, options? : ComposeOptions, limits? : Limits) -> Bytes raise BpsError
 
+pub fn compose_chain(ArrayView[Patch], options? : ComposeOptions, limits? : Limits) -> Bytes raise BpsError
+
+pub fn compose_chain_to(Int32, (Int32) -> Patch raise BpsError, (BytesView) -> Result[Unit, String], options? : ComposeOptions, limits? : Limits, block_bytes? : Int32) -> Int32 raise BpsError
+
 pub fn compose_to(Patch, Patch, (BytesView) -> Result[Unit, String], options? : ComposeOptions, limits? : Limits, block_bytes? : Int32) -> Int32 raise BpsError
 
 pub fn crc32(BytesView) -> UInt32

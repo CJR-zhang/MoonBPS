@@ -126,3 +126,117 @@ test "compose deterministic computed updates with direct sequential and fused by
     assert_eq(apply(parse(combined), a), c)
   }
 }
+
+///|
+test "compose a three-hop history through a sequential patch reader" {
+  let a = b"abcd"
+  let b = b"abcdabcdab!"
+  let c = b"bcdab!XYXYXYXY"
+  let d = b"b!XYXYXY?XYXYXY"
+  let patches = [
+    parse(
+      encode(
+        signature(a[:]),
+        signature(b[:]),
+        [SourceRead(4UL), TargetCopy(0UL, 6UL), TargetRead(b"!"[:])],
+        metadata=b"first"[:],
+      ),
+    ),
+    parse(
+      encode(
+        signature(b[:]),
+        signature(c[:]),
+        [SourceCopy(5UL, 6UL), TargetRead(b"XY"[:]), TargetCopy(6UL, 6UL)],
+        metadata=b"second"[:],
+      ),
+    ),
+    parse(
+      encode(
+        signature(c[:]),
+        signature(d[:]),
+        [SourceCopy(4UL, 8UL), TargetRead(b"?"[:]), TargetCopy(2UL, 6UL)],
+        metadata=b"\x00final\xff"[:],
+      ),
+    ),
+  ]
+  let result = @buffer.Buffer::Buffer()
+  let reads = []
+  let chunks = []
+  let written = compose_chain_to(
+    patches.length(),
+    index => {
+      reads.push(index)
+      patches[index]
+    },
+    chunk => {
+      chunks.push(chunk.length())
+      result.write_bytes(chunk)
+      Ok(())
+    },
+    block_bytes=3,
+  )
+  assert_eq(reads, [0, 1, 2])
+  assert_true(chunks.all(size => size <= 3))
+  let bytes = result.to_bytes()
+  assert_eq(written, bytes.length())
+  assert_eq(bytes, compose_chain(patches[:]))
+  assert_eq(compose_chain(patches[:2]), compose(patches[0], patches[1]))
+  let fused = parse(bytes)
+  assert_true(fused.info().source_signature() == signature(a[:]))
+  assert_true(fused.info().target_signature() == signature(d[:]))
+  assert_eq(fused.info().metadata.to_owned(), b"\x00final\xff")
+  assert_eq(apply(fused, a, block_bytes=5), d)
+}
+
+///|
+test "compose chain rejects a late CRC mismatch before calling the output sink" {
+  let a = b"abc"
+  let b = b"abc!"
+  let c = b"abc!!"
+  let wrong = b"xyz!!"
+  let patches = [
+    parse(create(a[:], b[:])),
+    parse(create(b[:], c[:])),
+    parse(create(wrong[:], b[:])),
+  ]
+  let reads = []
+  let mut writes = 0
+  let failed : Result[Int32, BpsError] = Ok(
+    compose_chain_to(
+      patches.length(),
+      index => {
+        reads.push(index)
+        patches[index]
+      },
+      _ => {
+        writes += 1
+        Ok(())
+      },
+    ),
+  ) catch {
+    error => Err(error)
+  }
+  assert_true(failed is Err(Incompatible(_)))
+  assert_eq(reads, [0, 1, 2])
+  assert_eq(writes, 0)
+}
+
+///|
+test "compose chain enforces one step budget across its folds" {
+  let source = signature(b"a"[:])
+  let patch = parse(encode(source, source, [SourceRead(1UL)]))
+  let options = { max_steps: 3, max_pending: 4, }
+  let pair = compose(patch, patch, options~)
+  assert_eq(apply(parse(pair), b"a"), b"a")
+  let failed : Result[Bytes, BpsError] = Ok(
+    compose_chain([patch, patch, patch], options~),
+  ) catch {
+    error => Err(error)
+  }
+  assert_true(failed is Err(Limit(_)))
+  let exact = { ..options, max_steps: 4, }
+  assert_eq(
+    apply(parse(compose_chain([patch, patch, patch], options=exact)), b"a"),
+    b"a",
+  )
+}

@@ -1,4 +1,9 @@
 ///|
+fn buffer_reader(bytes : Bytes) -> Reader {
+  { limit: bytes.length(), byte_at: at => bytes[at], pos: 0, }
+}
+
+///|
 test "IEEE CRC-32 and incremental update" {
   assert_eq(crc32(b""[:]), 0U)
   assert_eq(crc32(b"123456789"[:]), 0xcbf43926U)
@@ -22,7 +27,7 @@ test "BPS variable integers at digit boundaries" {
     write_number(writer, value)
     assert_eq(writer.to_bytes(), expected)
     assert_eq(number_size(value), expected.length())
-    let reader = { data: expected[:], pos: 0, }
+    let reader = buffer_reader(expected)
     assert_eq(reader.number(), value)
     assert_eq(reader.pos, expected.length())
   }
@@ -30,19 +35,16 @@ test "BPS variable integers at digit boundaries" {
 
 ///|
 test "unterminated and overflowing variable integers" {
-  let short = { data: b"\x00\x7f"[:], pos: 0, }
-  let overflow = {
-    data: b"\x7f\x7e\x7e\x7e\x7e\x7e\x7e\x7e\x7e\x81"[:],
-    pos: 0,
-  }
+  let short = buffer_reader(b"\x00\x7f")
+  let overflow = buffer_reader(b"\x7f\x7e\x7e\x7e\x7e\x7e\x7e\x7e\x7e\x81")
   let short_error : Result[UInt64, BpsError] = Ok(short.number()) catch {
     e => Err(e)
   }
   let overflow_error : Result[UInt64, BpsError] = Ok(overflow.number()) catch {
     e => Err(e)
   }
-  inspect(short_error is Err(Invalid(0, _)), content="true")
-  inspect(overflow_error is Err(Invalid(0, _)), content="true")
+  assert_true(short_error is Err(Invalid(0, _)))
+  assert_true(overflow_error is Err(Invalid(0, _)))
 }
 
 ///|
@@ -57,6 +59,6 @@ test "signed BPS relative cursor" {
   let after_end : Result[UInt64, BpsError] = Ok(decode_offset(max_u64, 2UL, 7)) catch {
     e => Err(e)
   }
-  inspect(before_start is Err(Invalid(5, _)), content="true")
-  inspect(after_end is Err(Invalid(7, _)), content="true")
+  assert_true(before_start is Err(Invalid(5, _)))
+  assert_true(after_end is Err(Invalid(7, _)))
 }

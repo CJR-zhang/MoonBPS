@@ -18,16 +18,14 @@ fn action_length(action : Action) -> UInt64 {
 }
 
 ///|
-/// Apply a parsed patch to an empty staging store. Commit it only on success.
-/// Both the source scan and the replay use at most block_bytes per callback.
-pub fn apply_to(
-  patch : Patch,
+fn run_replay(
+  info : PatchInfo,
   source : Source,
   target : TargetStore,
-  block_bytes~ : Int32 = default_block_bytes,
+  block_bytes : Int32,
+  next : () -> WireAction? raise BpsError,
+  literal : (UInt64, Int32) -> BytesView raise BpsError,
 ) -> Unit raise BpsError {
-  check_block_size(block_bytes)
-  let info = patch.info
   guard source.size == info.source_size else {
     raise SourceSize(info.source_size, source.size)
   }
@@ -35,28 +33,26 @@ pub fn apply_to(
   guard actual_source_crc == info.source_crc else {
     raise SourceCrc(info.source_crc, actual_source_crc)
   }
-
   let mut position = 0UL
   let mut target_crc = Crc32::new()
-  for action in patch.actions {
-    let length = action_length(action)
+  while next() is Some(action) {
+    let { opcode, offset, length, } = action
     let mut done = 0UL
     while done < length {
       let count = block_length(length - done, block_bytes)
-      let chunk = match action {
-        SourceRead(_) =>
-          read_exact(source.read, "source", position + done, count)[:]
-        SourceCopy(offset, _) =>
-          read_exact(source.read, "source", offset + done, count)[:]
-        TargetRead(literal) => literal[done.to_int():done.to_int() + count]
-        TargetCopy(offset, _) => {
+      let start = offset + done
+      let chunk = match opcode {
+        ReadSource | CopySource =>
+          read_exact(source.read, "source", start, count)[:]
+        ReadLiteral => literal(start, count)
+        CopyTarget => {
           // The cursor trails the output by a constant positive distance.
           let distance = position - offset
           let seed_count = block_length(distance, count)
           let seed = read_exact(
             target.read,
             "target history",
-            offset + done,
+            start,
             seed_count,
           )
           if seed_count == count {
@@ -79,6 +75,31 @@ pub fn apply_to(
 }
 
 ///|
+/// Apply a parsed patch to an empty staging store. Commit it only on success.
+/// Both the source scan and the replay use at most block_bytes per callback.
+pub fn apply_to(
+  patch : Patch,
+  source : Source,
+  target : TargetStore,
+  block_bytes~ : Int32 = default_block_bytes,
+) -> Unit raise BpsError {
+  check_block_size(block_bytes)
+  let mut index = 0
+  run_replay(
+    patch.info,
+    source,
+    target,
+    block_bytes,
+    () => {
+      let next = patch.actions.get(index)
+      index += 1
+      next
+    },
+    (at, count) => patch.bytes[at.to_int():at.to_int() + count],
+  )
+}
+
+///|
 pub fn apply(
   patch : Patch,
   source : Bytes,
@@ -89,7 +110,6 @@ pub fn apply(
     patch.info.target_size <= max_target_bytes.to_uint64() else {
     raise Limit("in-memory target budget exceeded")
   }
-  // The same replay path powers file backed hosts and in-memory callers.
   let output = @buffer.Buffer::Buffer(
     size_hint=block_length(patch.info.target_size, default_block_bytes),
   )

@@ -148,7 +148,7 @@ pub fn Patch::to_bytes(
   encode(
     { size: source_size, crc: source_crc, },
     { size: target_size, crc: target_crc, },
-    self.actions[:],
+    self.actions.map(action => expose_action(action, self.bytes))[:],
     metadata~,
     limits~,
   )

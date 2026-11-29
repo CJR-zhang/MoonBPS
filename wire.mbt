@@ -56,18 +56,19 @@ fn push_u32_le(out : @buffer.Buffer, value : UInt32) -> Unit {
 
 ///|
 priv struct Reader {
-  data : BytesView
+  limit : Int32
+  byte_at : (Int32) -> Byte raise BpsError
   mut pos : Int32
 }
 
 ///|
-fn Reader::take(self : Reader, length : Int32) -> BytesView raise BpsError {
-  guard length >= 0 && length <= self.data.length() - self.pos else {
+fn Reader::skip(self : Reader, length : Int32) -> Int32 raise BpsError {
+  guard length >= 0 && length <= self.limit - self.pos else {
     raise Invalid(self.pos, "truncated field")
   }
   let begin = self.pos
   self.pos += length
-  self.data[begin:self.pos]
+  begin
 }
 
 ///|
@@ -75,8 +76,8 @@ fn Reader::number(self : Reader) -> UInt64 raise BpsError {
   let start = self.pos
   let mut sum = 0UL
   let mut scale = 1UL
-  while self.pos < self.data.length() {
-    let byte = self.data[self.pos].to_uint64()
+  while self.pos < self.limit {
+    let byte = (self.byte_at)(self.pos).to_uint64()
     self.pos += 1
     let digit = byte & 127UL
     guard digit <= (max_u64 - sum) / scale else {

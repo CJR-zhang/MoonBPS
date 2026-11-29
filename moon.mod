@@ -7,6 +7,7 @@ preferred_target = "wasm"
 description = "Portable BPS1 codec with bounded random-access application"
 
 license = "Apache-2.0"
+readme = "README.md"
 
 keywords = [ "bps", "binary-patch", "wasm" ]
 

@@ -1,0 +1,207 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "HYF-ai2006/moonbps"
+
+// Values
+pub fn apply(Patch, Bytes, block_bytes? : Int32, max_target_bytes? : Int32) -> Bytes raise BpsError
+
+pub fn apply_to(Patch, Source, TargetStore, block_bytes? : Int32) -> Unit raise BpsError
+
+pub fn compose(Patch, Patch, options? : ComposeOptions, limits? : Limits) -> Bytes raise BpsError
+
+pub fn compose_to(Patch, Patch, (BytesView) -> Result[Unit, String], options? : ComposeOptions, limits? : Limits, block_bytes? : Int32) -> Int32 raise BpsError
+
+pub fn crc32(BytesView) -> UInt32
+
+pub fn create(BytesView, BytesView, metadata? : BytesView, options? : PlannerOptions, limits? : Limits) -> Bytes raise BpsError
+
+pub fn create_linear_to(Source, Source, (BytesView) -> Result[Unit, String], metadata? : BytesView, options? : LinearOptions, limits? : Limits) -> Int32 raise BpsError
+
+pub fn create_to(BytesView, BytesView, (BytesView) -> Result[Unit, String], metadata? : BytesView, options? : PlannerOptions, limits? : Limits, block_bytes? : Int32) -> Int32 raise BpsError
+
+pub let default_block_bytes : Int32
+
+pub fn encode(ImageSignature, ImageSignature, ArrayView[Action], metadata? : BytesView, limits? : Limits) -> Bytes raise BpsError
+
+pub fn encode_to(ImageSignature, ImageSignature, ArrayView[Action], (BytesView) -> Result[Unit, String], metadata? : BytesView, limits? : Limits, block_bytes? : Int32) -> Int32 raise BpsError
+
+pub fn encoded_size(ImageSignature, ImageSignature, ArrayView[Action], metadata? : BytesView, limits? : Limits) -> Int32 raise BpsError
+
+pub let max_block_bytes : Int32
+
+pub let max_catalog_patches : Int32
+
+pub let max_view_ranges : Int32
+
+pub let memory_target_limit : Int32
+
+pub fn open_patch(Source, block_bytes? : Int32, limits? : Limits) -> PatchStream raise BpsError
+
+pub fn open_view(Patch, Source, options? : ViewOptions) -> VirtualImage raise BpsError
+
+pub fn parse(Bytes, limits? : Limits) -> Patch raise BpsError
+
+pub fn plan(BytesView, BytesView, options? : PlannerOptions, limits? : Limits) -> Array[Action] raise BpsError
+
+pub fn signature(BytesView) -> ImageSignature
+
+// Errors
+pub suberror BpsError {
+  Invalid(Int32, String)
+  Limit(String)
+  SourceSize(UInt64, UInt64)
+  PatchCrc(UInt32, UInt32)
+  SourceCrc(UInt32, UInt32)
+  TargetCrc(UInt32, UInt32)
+  Io(String)
+  Incompatible(String)
+} derive(Eq)
+pub fn BpsError::message(Self) -> String
+
+// Types and methods
+pub(all) enum Action {
+  SourceRead(UInt64)
+  TargetRead(BytesView)
+  SourceCopy(UInt64, UInt64)
+  TargetCopy(UInt64, UInt64)
+}
+
+pub(all) struct ActionCounts {
+  source_read : Int32
+  target_read : Int32
+  source_copy : Int32
+  target_copy : Int32
+}
+
+pub(all) struct ByteRange {
+  offset : UInt64
+  length : Int32
+}
+
+pub(all) struct Candidate {
+  id : String
+  source : ImageSignature
+  target : ImageSignature
+  patch_bytes : UInt64
+}
+pub fn Candidate::from_patch(String, PatchInfo, UInt64) -> Self
+
+pub struct Catalog {
+  // private fields
+}
+pub fn Catalog::new(ArrayView[Candidate]) -> Self raise BpsError
+pub fn Catalog::route(Self, ImageSignature, ImageSignature, options? : RouteOptions) -> Route? raise BpsError
+
+pub(all) struct ComposeOptions {
+  max_steps : Int32
+  max_pending : Int32
+}
+pub fn ComposeOptions::default() -> Self
+
+pub struct Crc32 {
+  state : UInt32
+}
+pub fn Crc32::new() -> Self
+pub fn Crc32::update(Self, BytesView) -> Self
+pub fn Crc32::value(Self) -> UInt32
+
+pub(all) struct ImageSignature {
+  size : UInt64
+  crc : UInt32
+} derive(Eq, Hash)
+
+pub(all) struct Limits {
+  patch_bytes : Int32
+  metadata_bytes : Int32
+  actions : Int32
+  source_bytes : UInt64
+  target_bytes : UInt64
+}
+pub fn Limits::default() -> Self
+
+pub(all) struct LinearOptions {
+  block_bytes : Int32
+  minimum_match : Int32
+}
+pub fn LinearOptions::default() -> Self
+
+pub struct Patch {
+  // private fields
+}
+pub fn Patch::action(Self, Int32) -> Action?
+pub fn Patch::action_count(Self) -> Int32
+pub fn Patch::byte_size(Self) -> Int32
+pub fn Patch::counts(Self) -> ActionCounts
+pub fn Patch::info(Self) -> PatchInfo
+pub fn Patch::to_bytes(Self, limits? : Limits) -> Bytes raise BpsError
+
+pub(all) struct PatchInfo {
+  source_size : UInt64
+  target_size : UInt64
+  metadata : BytesView
+  source_crc : UInt32
+  target_crc : UInt32
+  patch_crc : UInt32
+}
+pub fn PatchInfo::source_signature(Self) -> ImageSignature
+pub fn PatchInfo::target_signature(Self) -> ImageSignature
+
+pub struct PatchStream {
+  // private fields
+}
+pub fn PatchStream::action_count(Self) -> Int32
+pub fn PatchStream::apply_to(Self, Source, TargetStore, block_bytes? : Int32) -> Unit raise BpsError
+pub fn PatchStream::byte_size(Self) -> Int32
+pub fn PatchStream::counts(Self) -> ActionCounts
+pub fn PatchStream::info(Self) -> PatchInfo
+
+pub(all) struct PlannerOptions {
+  index_bits : Int32
+  source_stride : Int32
+  input_bytes : Int32
+}
+pub fn PlannerOptions::default() -> Self
+
+pub struct Route {
+  // private fields
+}
+pub fn Route::bytes(Self) -> UInt64
+pub fn Route::steps(Self) -> ArrayView[Candidate]
+
+pub(all) struct RouteOptions {
+  max_hops : Int32
+  max_labels : Int32
+  max_patch_bytes : UInt64
+}
+pub fn RouteOptions::default() -> Self
+
+pub(all) struct Source {
+  size : UInt64
+  read : (UInt64, Int32) -> Result[Bytes, String]
+}
+pub fn Source::checksum(Self, block_bytes? : Int32) -> UInt32 raise BpsError
+pub fn Source::from_bytes(Bytes) -> Self
+
+pub(all) struct TargetStore {
+  read : (UInt64, Int32) -> Result[Bytes, String]
+  append : (BytesView) -> Result[Unit, String]
+}
+
+pub(all) struct ViewOptions {
+  block_bytes : Int32
+  max_window_bytes : Int32
+  max_actions : Int32
+  projection : ComposeOptions
+}
+pub fn ViewOptions::default() -> Self
+
+pub struct VirtualImage {
+  // private fields
+}
+pub fn VirtualImage::info(Self) -> PatchInfo
+pub fn VirtualImage::read(Self, ByteRange) -> Bytes raise BpsError
+pub fn VirtualImage::read_many(Self, ArrayView[ByteRange]) -> Array[Bytes] raise BpsError
+pub fn VirtualImage::verify_target(Self, window_bytes? : Int32) -> Unit raise BpsError
+
+// Type aliases
+
+// Traits

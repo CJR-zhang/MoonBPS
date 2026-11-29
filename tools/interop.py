@@ -147,6 +147,54 @@ def explicit_overlap(flips, directory):
     return {"targetBytes": len(new), "patchBytes": len(patch), "targetSHA256": sha(new)}
 
 
+def multiversion(flips, directory):
+    source = random.Random(31).randbytes(65536)
+    intermediate = source[:16384] + source[32768:65536] + b"p3xn" * 4096
+    target = intermediate[14000:55000] + b"roll" * 16384 + intermediate[:14000]
+    for name, data in [("a.bin", source), ("b.bin", intermediate), ("c.bin", target)]:
+        (directory / name).write_bytes(data)
+    run([flips, "--create", "--exact", "--bps", "a.bin", "b.bin", "ab.bps"], directory)
+    run([flips, "--create", "--exact", "--bps", "b.bin", "c.bin", "bc.bps"], directory)
+    direct = patch_bytes(source, target, b"full", command(1, len(target)) + target)
+    (directory / "direct.bps").write_bytes(direct)
+    plan = read_json(CLI + ["route", "a.bin", str(len(target)), f"{zlib.crc32(target):08x}",
+                           "direct.bps", "bc.bps", "ab.bps"], directory)
+    assert [Path(step["id"]).name for step in plan["steps"]] == ["ab.bps", "bc.bps"]
+    expected_cost = sum((directory / name).stat().st_size for name in ("ab.bps", "bc.bps"))
+    assert int(plan["totalBytes"]) == expected_cost < len(direct)
+    (directory / "b.bin").unlink()
+    run(CLI + ["compose", "ab.bps", "bc.bps", "combined.bps"], directory)
+    run([flips, "--apply", "--exact", "combined.bps", "a.bin", "via-flips.bin"], directory)
+    verify_file(directory / "via-flips.bin", target)
+    assert not (directory / "b.bin").exists()
+    run(CLI + ["apply", "combined.bps", "a.bin", "via-moon.bin", "--block-size", "222"], directory)
+    verify_file(directory / "via-moon.bin", target)
+    for start, length in [(0, 144), (40701, 551), (len(target)-122, 122), (len(target), 0)]:
+        out = f"window-{start}.bin"
+        run(CLI + ["preview", "combined.bps", "a.bin", str(start), str(length), out], directory)
+        verify_file(directory / out, target[start:start + length])
+    run(CLI + ["compose", "bc.bps", "ab.bps", "wrong.bps"], directory, "incompatible patches")
+    assert not (directory / "wrong.bps").exists()
+    run(CLI + ["route", "a.bin", str(len(target)), "cafebabe", "ab.bps", "bc.bps"], directory,
+        "no BPS1 update route")
+    return {"routeBytes": expected_cost, "directLiteralBytes": len(direct), "combinedBytes":
+            (directory / "combined.bps").stat().st_size, "targetSHA256": sha(target), "previewWindows": 4}
+
+
+def literal_file(directory):
+    size = 8 * 1024 * 1024 + 7
+    old = b"local asset header"
+    expected = random.Random(0x8B105).randbytes(size)
+    patch = patch_bytes(old, expected, b"literal transfer", command(1, size) + expected)
+    (directory / "source.bin").write_bytes(old)
+    (directory / "literal.bps").write_bytes(patch)
+    info = read_json(CLI + ["inspect", "literal.bps"], directory)
+    assert info["patchBytes"] == len(patch) and info["actions"]["targetRead"] == 1
+    run(CLI + ["apply", "literal.bps", "source.bin", "decoded.bin", "--block-size", "4093"], directory)
+    verify_file(directory / "decoded.bin", expected)
+    return {"patchBytes": len(patch), "targetBytes": size, "targetSHA256": sha(expected), "blockBytes": 4093}
+
+
 def reject_and_preserve(directory):
     old = b"a"
     new = b"b"
@@ -203,6 +251,8 @@ def main():
         report["bidirectional"][name] = cross_apply(flips, case, old, new)
     for name, test in [
         ("explicitOverlap", lambda case: explicit_overlap(flips, case)),
+        ("multiVersion", lambda case: multiversion(flips, case)),
+        ("literalFile", literal_file),
         ("rejected", reject_and_preserve),
         ("emptyImages", empty_images),
     ]:

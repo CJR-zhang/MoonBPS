@@ -6,7 +6,7 @@ MoonBPS 是纯 MoonBit 的 BPS1 二进制补丁库。它读写标准 `.bps` 文�
 
 ## 快速开始
 
-本地验证使用 MoonBit 工具链 `0.10.17+093cb8f9c`、Node.js 24 和 Python 3.13。Python 仅用于互操作测试。
+本地验证使用 MoonBit 工具链 `0.10.17+093cb8f9c`、Node.js 24 和 Python 3.13。Python 用于开发验证。
 
 ```sh
 moon run cmd/demo --target wasm
@@ -30,9 +30,11 @@ node bin/moonbps.mjs apply update.bps old.bin restored.bin --block-size 65536
 | `apply PATCH SOURCE DEST [--block-size BYTES]` | 校验三段 CRC、按块应用补丁并发布新文件 |
 | `compose FIRST SECOND PATCH` | 由 A→B 和 B→C 直接生成 A→C，保留 B→C 的元数据 |
 | `preview PATCH SOURCE OFFSET LENGTH DEST` | 校验补丁和源文件后读取目标区间，偏移和长度为十进制 |
-| `route SOURCE TARGET-BYTES TARGET-CRC32 PATCH...` | 从补丁目录为指定目标选路，目标 CRC 用 8 位十六进制表示 |
+| `route SOURCE TARGET-BYTES TARGET-CRC32 [--catalog FILE] [--scan-budget BYTES] [PATCH...]` | 从补丁目录为指定目标选路，目标 CRC 用 8 位十六进制表示 |
 
 文件命令在支持硬链接的本地文件系统上发布结果，同名目的文件会保留。暂存清理失败时会提示对应路径，应用结果仍按发布操作判定。局部预览只验证实际源文件和补丁，整目标校验可调用 `VirtualImage::verify_target` 或执行 `apply`。
+
+大批补丁可通过 `--catalog FILE` 传入。该文件须是 UTF-8 JSON 路径数组，例如 `["patches/a-b.bps", "patches/b-c.bps"]`。清单中的相对路径以清单所在目录为基准，可和命令行末尾的补丁路径一起使用。`--scan-budget BYTES` 可预检候选补丁的逻辑文件大小之和，超出预算会在读取补丁内容前报错。选路仍会检查每份候选补丁的 CRC 和结构。
 
 ## MoonBit 接入
 

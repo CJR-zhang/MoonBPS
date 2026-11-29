@@ -5,6 +5,9 @@ import { fileURLToPath } from "node:url";
 const defaultBlockBytes = 64 * 1024;
 const maxBlockBytes = 16 * 1024 * 1024;
 const patchLimit = 64 * 1024 * 1024;
+const maxCatalogEntries = 16384;
+const maxCatalogFileBytes = 8 * 1024 * 1024;
+const maxUInt64 = (1n << 64n) - 1n;
 const plannerInputLimit = 64 * 1024 * 1024;
 const metadataLimit = 1024 * 1024;
 const bindingUrl = new URL("../_build/js/release/build/cmd/node/node.js", import.meta.url);
@@ -16,7 +19,7 @@ const usage = [
   "moonbps create-linear SOURCE TARGET PATCH [--metadata FILE]",
   "moonbps compose FIRST SECOND PATCH",
   "moonbps preview PATCH SOURCE OFFSET LENGTH DEST",
-  "moonbps route SOURCE TARGET-BYTES TARGET-CRC32 PATCH...",
+  "moonbps route SOURCE TARGET-BYTES TARGET-CRC32 [--catalog FILE] [--scan-budget BYTES] [PATCH...]",
 ].join("\n");
 
 function commandLine(argv) {
@@ -61,15 +64,45 @@ function commandLine(argv) {
     return { operation, patch, source, offset, length, destination };
   }
   if (operation === "route" && args.length >= 3) {
-    const [source, targetBytes, hash, ...patches] = args;
-    if (!/^[0-9]+$/.test(targetBytes) || !/^(?:0x)?[0-9a-f]{8}$/i.test(hash)) {
+    const [source, size, hash] = args;
+    if (!/^[0-9]+$/.test(size) || !/^(?:0x)?[0-9a-f]{8}$/i.test(hash)) {
       throw new Error("expected the target byte length and an eight-digit CRC-32");
     }
-    if (patches.length > 16384) {
-      throw new Error("patch catalog budget exceeded");
+    const targetBytes = BigInt(size);
+    if (targetBytes > maxUInt64) {
+      throw new Error("target byte length exceeds UInt64");
+    }
+    const catalogs = [];
+    let scanBudget;
+    let index = 3;
+    while (index < args.length) {
+      const flag = args[index];
+      if (flag === "--") {
+        index++;
+        break;
+      }
+      if (flag !== "--catalog" && flag !== "--scan-budget") {
+        break;
+      }
+      const value = args[index + 1];
+      if (flag === "--catalog") {
+        if (!value) {
+          throw new Error("invalid patch catalog: expected a file after --catalog");
+        }
+        catalogs.push(value);
+      } else {
+        if (scanBudget !== undefined || value === undefined || !/^[0-9]+$/.test(value)) {
+          throw new Error("expected one --scan-budget followed by an unsigned byte count");
+        }
+        scanBudget = BigInt(value);
+      }
+      index += 2;
     }
     const targetHash = hash.toLowerCase().replace(/^0x/, "");
-    return { operation, source, targetBytes, targetHash, patches };
+    return {
+      operation, source, targetBytes: targetBytes.toString(), targetHash,
+      patches: args.slice(index), catalogs, scanBudget,
+    };
   }
   throw new Error("invalid command\n" + usage);
 }
@@ -195,8 +228,11 @@ function applyFile(binding, { patch: patchPath, source, destination, blockBytes 
   });
 }
 
-function inspectFile(binding, filename) {
+function inspectFile(binding, filename, expectedSize) {
   return withInput(filename, (patch) => {
+    if (expectedSize !== undefined && patch.size !== expectedSize) {
+      throw new Error("patch size changed after catalog preflight: " + filename);
+    }
     const callbacks = { readPatch: (at, length) => readExact(patch.fd, BigInt(at), length) };
     const result = binding.inspect_patch(callbacks, patch.size.toString());
     patch.unchanged();
@@ -235,20 +271,77 @@ function createLinear(binding, options, metadata) {
   });
 }
 
-function routeFiles(binding, { source, targetBytes, targetHash, patches }) {
-  const catalog = patches.map(file => {
-    const id = path.resolve(file);
-    const item = inspectFile(binding, id);
-    return {
-      id,
-      sourceBytes: item.sourceBytes,
-      sourceCRC32: item.sourceCRC32.slice(2),
-      targetBytes: item.targetBytes,
-      targetCRC32: item.targetCRC32.slice(2),
-      patchBytes: String(item.patchBytes),
-    };
-  });
+function readCatalog(filename) {
+  try {
+    const bytes = readBounded(filename, maxCatalogFileBytes);
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    const paths = JSON.parse(text);
+    if (!Array.isArray(paths) || paths.some(file =>
+      typeof file !== "string" || file.length === 0 || file.includes("\0"))) {
+      throw new Error("expected a JSON array of non-empty paths");
+    }
+    return paths;
+  } catch (error) {
+    throw new Error("invalid patch catalog " + filename + ": " + error.message);
+  }
+}
+
+function gatherPatchPaths(patches, catalogs) {
+  const paths = new Set();
+  function add(id) {
+    if (paths.has(id)) {
+      throw new Error("duplicate patch path: " + id);
+    }
+    if (paths.size === maxCatalogEntries) {
+      throw new Error("patch catalog budget exceeded");
+    }
+    paths.add(id);
+  }
+  for (const patch of patches) {
+    add(path.resolve(patch));
+  }
+  for (const filename of catalogs) {
+    const catalog = path.resolve(filename);
+    const parent = path.dirname(catalog);
+    for (const patch of readCatalog(catalog)) {
+      add(path.resolve(parent, patch));
+    }
+  }
+  return paths;
+}
+
+function preflightCatalog(paths, budget) {
+  const sizes = new Map();
+  let total = 0n;
+  for (const filename of paths) {
+    const stat = fs.statSync(filename, { bigint: true });
+    if (!stat.isFile()) {
+      throw new Error("expected a regular file: " + filename);
+    }
+    total += stat.size;
+    if (total > budget) {
+      throw new Error("catalog scan budget exceeded: total patch bytes exceed " + budget);
+    }
+    sizes.set(filename, stat.size);
+  }
+  return sizes;
+}
+
+function routeFiles(binding, { source, targetBytes, targetHash, patches, catalogs, scanBudget }) {
+  const paths = gatherPatchPaths(patches, catalogs);
+  const sizes = scanBudget === undefined ? undefined : preflightCatalog(paths, scanBudget);
   return withInput(source, (base) => {
+    const catalog = Array.from(paths, id => {
+      const item = inspectFile(binding, id, sizes?.get(id));
+      return {
+        id,
+        sourceBytes: item.sourceBytes,
+        sourceCRC32: item.sourceCRC32.slice(2),
+        targetBytes: item.targetBytes,
+        targetCRC32: item.targetCRC32.slice(2),
+        patchBytes: String(item.patchBytes),
+      };
+    });
     const bytes = base.size.toString();
     const hash = binding.source_checksum(baseReader(base), bytes).slice(2);
     base.unchanged();
